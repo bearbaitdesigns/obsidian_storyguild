@@ -85,16 +85,46 @@ async function applyChapterPov(p, chapterPath, name) {
   for (const nm of names) { const ch = characterByName(nm); if (ch && !isPovName(ch, nm)) await setPovName(ch, nm, true, { quiet: true, noPlot: true }); }
   SG.refreshDraftsmithSoon();
 }
-/** character notes: the old "alias" property moves into Obsidian's "aliases" (which the sheet's a.k.a. row now edits) */
+/** every note in the vault: the old "alias" property moves into Obsidian's "aliases" (the one property every sheet's a.k.a. row now edits) */
 async function migrateCharacterAliases() {
   let n = 0;
-  for (const f of allCharacters()) {
-    const fm = fmOf(f); if (!('alias' in fm)) continue;
-    await setFm(f, (x) => { const all = []; for (const a of povNamesOf([].concat(x.aliases || [], x.alias || []))) if (!all.some((b) => lc(b) === lc(a))) all.push(a); if (all.length) x.aliases = all; else delete x.aliases; delete x.alias; });
+  for (const f of app().vault.getMarkdownFiles()) {
+    const fm = fmOf(f); if (!('alias' in fm)) continue; // vault-wide
+    await setFm(f, (x) => { const all = []; for (const a of povNamesOf([].concat(x.aliases ?? [], x.alias ?? []))) if (!all.some((b) => lc(b) === lc(a))) all.push(a); if (all.length) x.aliases = all; else delete x.aliases; delete x.alias; });
     n++;
   }
   if (n && HOST.world) HOST.world.refreshSoon(200);
   return n;
+}
+/** clean up POV tags: character sheets keep only names they really have (full name or an alias), once each;
+    Plot Weaver books lose duplicate POVs (cards move to the one kept) and unused full-name POVs left behind when a character's aliases are their POVs */
+async function cleanupPovTags() {
+  const out = { sheets: 0, merged: 0, removed: 0 };
+  for (const f of allCharacters()) {
+    const raw = fmOf(f)[POV_KEY]; if (raw == null) continue;
+    const keep = povNamesOfChar(f); const rawList = raw === true || typeof raw === 'boolean' ? null : povNamesOf(raw);
+    const same = rawList && rawList.length === keep.length && rawList.every((x, i) => x === keep[i]) && Array.isArray(raw);
+    if (same) continue;
+    await setFm(f, (x) => { if (keep.length) x[POV_KEY] = keep; else delete x[POV_KEY]; }); out.sheets++;
+  }
+  if (HOST.plot) {
+    let changed = false;
+    for (const n of plotNovels()) {
+      n.povs = n.povs || []; const first = new Map();
+      for (const v of [...n.povs]) { const k = lc(String(v.name || '').trim()); if (!k) continue;
+        if (!first.has(k)) { first.set(k, v); continue; }
+        const keepV = first.get(k); for (const b of n.beats || []) if (b.povId === v.id) b.povId = keepV.id; n.povs = n.povs.filter((x) => x !== v); out.merged++; changed = true; }
+      for (const v of [...n.povs]) {
+        const f = allCharacters().find((c) => lc(c.basename) === lc(v.name)); if (!f) continue;
+        const povs = povNamesOfChar(f); if (!povs.length || povs.some((x) => lc(x) === lc(v.name))) continue;
+        if ((n.beats || []).some((b) => b.povId === v.id)) continue;
+        n.povs = n.povs.filter((x) => x !== v); out.removed++; changed = true;
+      }
+    }
+    if (changed) HOST.plot._sgCommit();
+  }
+  if (out.sheets || out.merged || out.removed) notice(`Storyguild cleaned up POV tags: ${out.sheets} character sheet${out.sheets === 1 ? '' : 's'}, ${out.merged} duplicate and ${out.removed} unused full-name POV${out.removed === 1 ? '' : 's'} in Plot Weaver.`, 8000);
+  return out;
 }
 /** carry existing POVs over: names in chapters' POV property and in Plot Weaver's POV lists mark matching characters */
 async function syncPovCharacters(opts = {}) {

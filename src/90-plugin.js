@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases };
+    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     installWordwrightDraftsmith(this);
@@ -49,7 +49,7 @@ class StoryguildPlugin extends Plugin {
         HOST.world.refreshSoon(200); notice(`Converted ${list.length} note${list.length === 1 ? '' : 's'}.`);
       }).open();
     });
-    cmd('sync-pov', 'Sync POV characters (chapters, Plot Weaver, character sheets)', () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } syncPovCharacters(); });
+    cmd('sync-pov', 'Sync POV characters (chapters, Plot Weaver, character sheets)', async () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } await migrateCharacterAliases(); await new Promise((r) => setTimeout(r, 400)); await cleanupPovTags(); await syncPovCharacters(); });
     cmd('import-old', 'Import from Worldkeeper / Plot Weaver…', async () => { const f = await detectOld(); if (!f.world && !f.plot) notice('Worldkeeper and Plot Weaver were not found in this vault.'); else new MigrationModal(f, true).open(); });
     this.addSettingTab(new StoryguildSettingTab(this));
 
@@ -70,7 +70,7 @@ class StoryguildPlugin extends Plugin {
     if (this.data.migration.state === 'new' && !anyOld) { this.data.migration = { state: 'done', mode: 'none', at: new Date().toISOString() }; this.saveSoon(); }
     await this.loadSections();
     // carry POVs over on every start: Plot Weaver and chapter POVs onto character sheets (aliases too), card POVs onto chapters without one
-    if (HOST.world || HOST.plot) setTimeout(async () => { try { if (HOST.world) await migrateCharacterAliases(); await syncPovCharacters({ quiet: true }); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
+    if (HOST.world || HOST.plot) setTimeout(async () => { try { await migrateCharacterAliases(); await new Promise((r) => setTimeout(r, 400)); if (HOST.world) await cleanupPovTags(); await syncPovCharacters({ quiet: true }); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
     if (this.data.migration.state === 'new' && anyOld) new MigrationModal(found, false).open();
     else this.pausedNotice();
   }

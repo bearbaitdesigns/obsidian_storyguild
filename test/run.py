@@ -39,6 +39,7 @@ async ({ jpg }) => {
   const wk = { novel: { title: 'The Salt Lantern', series: 'Tidebound, Book 1', genre: ['Fantasy', 'Gaslamp'], audience: 'Adult', logline: 'A lamplighter must relight a drowned city.', synopsis: 'Mara inherits her father’s keys and debts.', goal: 95000, deadline: '2026-12-31', stage: 'Second draft', manualWords: 0, banner: '', milestones: [
       { id: 'm1', name: 'First draft', kind: 'Drafting', status: 'done', due: '2025-11-30', progress: 0, readers: [] },
       { id: 'm2', name: 'Beta readers', kind: 'Beta readers', status: 'active', due: '2026-12-10', start: '2026-10-20', progress: 0, readers: [{ name: 'Maeve O’Connell', status: 2 }, { name: 'Dev Kapoor', status: 1 }] } ] },
+    types: { character: { text: [{ key: 'alias', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }] } },
     plotweaver: { enabled: true, novel: 'The Salt Lantern' }, todoFile: 'Worldkeeper/To-do.md', history: Object.fromEntries(Array.from({ length: 40 }, (_, i) => { const d = new Date(Date.now() - (40 - i) * 864e5); return [d.toISOString().slice(0, 10), 20 + i * 3 + (i % 5 ? 0 : 6)]; })) };
   const pw = { novels: [{ id: 'n1', title: 'The Salt Lantern', plotlines: [{ id: 'pl1', name: 'Mara’s Vow', color: '#a882ff' }, { id: 'pl2', name: 'The Smugglers', color: '#e0b04f' }], povs: [{ id: 'pv1', name: 'Mara' }, { id: 'pv2', name: 'Teodor' }],
       chapters: [{ id: 'plan', title: 'Planning', kind: 'planning' }, { id: 'c1', title: 'Low Water', kind: 'chapter' }, { id: 'c2', title: 'Saltglass', kind: 'chapter' }, { id: 'c3', title: 'Spring Tide', kind: 'epilogue' }],
@@ -628,10 +629,22 @@ async def main():
           const moved = await SGP.api.migrateCharacterAliases(); await W(300); const f = app.vault.getAbstractFileByPath('Story/Characters/Oren Hask.md'); const fm = fmOf(f);
           document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove()); const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
           await app.codeblocks['worldkeeper']('', inner, { sourcePath: f.path, addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500);
-          const aka = [...wrap.querySelectorAll('.cs-aka .cs-chip')].map(x => x.textContent.replace('✕', '')); wrap.remove();
-          return { moved, aliases: fm.aliases, hasAlias: 'alias' in fm, aka }; }""")
+          const aka = [...wrap.querySelectorAll('.cs-aka .cs-chip')].map(x => x.textContent.replace('✕', ''));
+          const key = SGP.sections.world.settings.types.character.text.map(x => x.key);
+          wrap.querySelector('.cs-aka .cs-add').click(); await W(200); const inp = document.querySelector('.wk-modal-bg input, .modal input'); inp.value = 'Old Oren'; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await W(400);
+          const fm2 = fmOf(f); wrap.remove();
+          return { moved, aliases: fm.aliases, hasAlias: 'alias' in fm, aka, key, after: fm2.aliases, aliasBack: 'alias' in fm2 }; }""")
         print('15k. aliases:', json.dumps(r, ensure_ascii=False))
-        assert r['moved'] >= 1 and r['aliases'] == ['Hask', 'oren', 'The Ferryman'] and not r['hasAlias'] and r['aka'] == ['Hask', 'oren', 'The Ferryman'], r
+        assert r['moved'] >= 1 and r['aliases'] == ['Hask', 'oren', 'The Ferryman'] and not r['hasAlias'] and r['aka'] == ['Hask', 'oren', 'The Ferryman'] and r['key'][0] == 'aliases' and 'alias' not in r['key'] and r['after'] == ['Hask', 'oren', 'The Ferryman', 'Old Oren'] and not r['aliasBack'], r
+        # 15l. vault-wide: any note's "alias" merges into "aliases"; POV tags are cleaned up
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(f) || {}).frontmatter || {};
+          await app.vault.create('Notes/Loose.md', '---\\nalias: Lantern Street\\n---\\ntext\\n'); await app.vault.create('Story/Characters/Bryn Tal.md', '---\\ntype: character\\naliases:\\n  - Bryn\\npov:\\n  - Bryn\\n  - Gone Name\\n  - bryn\\n---\\n'); await W(300);
+          const p = SGP.data.manuscript.projects[0]; const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId);
+          n.povs.push({ id: 'dup1', name: 'mara', color: '#111' }, { id: 'full1', name: 'Bryn Tal', color: '#222' }); n.beats.push({ id: 'bd', title: 'dup card', plotlineId: 'pl1', povId: 'dup1', status: 'active', order: 99, influences: [] });
+          await SGP.api.migrateCharacterAliases(); await W(300); const res = await SGP.api.cleanupPovTags(); await W(300);
+          return { loose: fmOf(app.vault.getAbstractFileByPath('Notes/Loose.md')), bryn: fmOf(app.vault.getAbstractFileByPath('Story/Characters/Bryn Tal.md')).pov, res, povs: n.povs.map(v => v.name), dupCard: (n.povs.find(v => v.id === n.beats.find(b => b.id === 'bd').povId) || {}).name }; }""")
+        print('15l. cleanup:', json.dumps(r, ensure_ascii=False))
+        assert r['loose'] == {'aliases': ['Lantern Street']} and r['bryn'] == ['Bryn'] and r['res']['merged'] >= 1 and 'Bryn Tal' not in r['povs'] and sum(1 for x in r['povs'] if x.lower() == 'mara') == 1 and r['dupCard'] == 'Mara', r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

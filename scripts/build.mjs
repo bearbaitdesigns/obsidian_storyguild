@@ -63,6 +63,11 @@ wk = patch(wk, 'wk:hero-books', `pencilToggle(), changeBanner, renameTab);`, `pe
 wk = patch(wk, 'wk:char-aliases', `text: [{ key: 'alias', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }],`, `text: [{ key: 'aliases', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }],`);
 wk = patch(wk, 'wk:card-aliases', `arr(cfm.alias)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.alias)[0])) : null`, `arr(cfm.alias || cfm.aliases)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.alias || cfm.aliases)[0])) : null`);
 wk = patch(wk, 'wk:convert-aliases', `const SYN = { alias: ['aka', 'alias', 'aliases', 'nickname', 'title', 'also called'],`, `const SYN = { alias: ['aka', 'alias', 'aliases', 'nickname', 'title', 'also called'], aliases: ['aka', 'alias', 'nickname', 'also called'],`);
+// One property for alternate names everywhere: Obsidian's "aliases". Saved sheet layouts that still say "alias" are rewritten on load.
+wk = patch(wk, 'wk:types-aliases', `  s.types = types;
+  return s;`, `  for (const t of Object.values(types)) if (t && Array.isArray(t.text)) { const seen = new Set(); t.text = t.text.map((x) => (x && x.key === 'alias' ? Object.assign({}, x, { key: 'aliases' }) : x)).filter((x) => !x || !seen.has(x.key) && seen.add(x.key)); }
+  s.types = types;
+  return s;`);
 // POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
 wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
   `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);

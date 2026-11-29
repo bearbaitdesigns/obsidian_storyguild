@@ -85,6 +85,17 @@ async function applyChapterPov(p, chapterPath, name) {
   for (const nm of names) { const ch = characterByName(nm); if (ch && !isPovName(ch, nm)) await setPovName(ch, nm, true, { quiet: true, noPlot: true }); }
   SG.refreshDraftsmithSoon();
 }
+/** character notes: the old "alias" property moves into Obsidian's "aliases" (which the sheet's a.k.a. row now edits) */
+async function migrateCharacterAliases() {
+  let n = 0;
+  for (const f of allCharacters()) {
+    const fm = fmOf(f); if (!('alias' in fm)) continue;
+    await setFm(f, (x) => { const all = []; for (const a of povNamesOf([].concat(x.aliases || [], x.alias || []))) if (!all.some((b) => lc(b) === lc(a))) all.push(a); if (all.length) x.aliases = all; else delete x.aliases; delete x.alias; });
+    n++;
+  }
+  if (n && HOST.world) HOST.world.refreshSoon(200);
+  return n;
+}
 /** carry existing POVs over: names in chapters' POV property and in Plot Weaver's POV lists mark matching characters */
 async function syncPovCharacters(opts = {}) {
   if (!HOST.world) { for (const p of DS().projects) await fillChapterPovsFromPlot(p); SG.refreshDraftsmithSoon(); return { marked: [], unmatched: [] }; }

@@ -622,6 +622,16 @@ async def main():
           p.plan.v.multipov.threads = keep; return { filled, matched: ch ? (fmOf(app.vault.getAbstractFileByPath(ch)).pov) : null, tags }; }""")
         print('15j. pov from plot:', json.dumps(r, ensure_ascii=False))
         assert r.get('filled') == 'Mara' and r['matched'] == 'Mara' and r['tags'] == ['+ Mara Vell', '📖 Mara', '📖 The Lantern'], r
+        # 15k. character notes: "alias" merges into Obsidian's "aliases", which the sheet's a.k.a. row edits
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(f) || {}).frontmatter || {};
+          await app.vault.create('Story/Characters/Oren Hask.md', '---\\ntype: character\\nalias:\\n  - Oren\\n  - The Ferryman\\naliases:\\n  - Hask\\n  - oren\\n---\\n```worldkeeper\\n```\\n'); await W(300);
+          const moved = await SGP.api.migrateCharacterAliases(); await W(300); const f = app.vault.getAbstractFileByPath('Story/Characters/Oren Hask.md'); const fm = fmOf(f);
+          document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove()); const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
+          await app.codeblocks['worldkeeper']('', inner, { sourcePath: f.path, addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500);
+          const aka = [...wrap.querySelectorAll('.cs-aka .cs-chip')].map(x => x.textContent.replace('✕', '')); wrap.remove();
+          return { moved, aliases: fm.aliases, hasAlias: 'alias' in fm, aka }; }""")
+        print('15k. aliases:', json.dumps(r, ensure_ascii=False))
+        assert r['moved'] >= 1 and r['aliases'] == ['Hask', 'oren', 'The Ferryman'] and not r['hasAlias'] and r['aka'] == ['Hask', 'oren', 'The Ferryman'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

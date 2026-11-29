@@ -59,6 +59,10 @@ wk = patch(wk, 'wk:hero-corner', `h('small', {}, 'of goal'))), h('div', { class:
 wk = patch(wk, 'wk:hero-books', `pencilToggle(), changeBanner, renameTab);`, `pencilToggle(), changeBanner, renameTab, HOST.booksButton());`);
 // Gods and demons (individuals) get their own sheet templates, grouped with Characters
 // under Story. Existing characters with role Deity / Demon keep working everywhere.
+// Character sheets use Obsidian's own "aliases" property for a.k.a. (the old "alias" property is merged into it on start)
+wk = patch(wk, 'wk:char-aliases', `text: [{ key: 'alias', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }],`, `text: [{ key: 'aliases', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }],`);
+wk = patch(wk, 'wk:card-aliases', `arr(cfm.alias)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.alias)[0])) : null`, `arr(cfm.alias || cfm.aliases)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.alias || cfm.aliases)[0])) : null`);
+wk = patch(wk, 'wk:convert-aliases', `const SYN = { alias: ['aka', 'alias', 'aliases', 'nickname', 'title', 'also called'],`, `const SYN = { alias: ['aka', 'alias', 'aliases', 'nickname', 'title', 'also called'], aliases: ['aka', 'alias', 'nickname', 'also called'],`);
 // POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
 wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
   `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);

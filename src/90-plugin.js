@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov };
+    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     installWordwrightDraftsmith(this);
@@ -70,7 +70,7 @@ class StoryguildPlugin extends Plugin {
     if (this.data.migration.state === 'new' && !anyOld) { this.data.migration = { state: 'done', mode: 'none', at: new Date().toISOString() }; this.saveSoon(); }
     await this.loadSections();
     // carry POVs over on every start: Plot Weaver and chapter POVs onto character sheets (aliases too), card POVs onto chapters without one
-    if (HOST.world || HOST.plot) setTimeout(async () => { try { await syncPovCharacters({ quiet: true }); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
+    if (HOST.world || HOST.plot) setTimeout(async () => { try { if (HOST.world) await migrateCharacterAliases(); await syncPovCharacters({ quiet: true }); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
     if (this.data.migration.state === 'new' && anyOld) new MigrationModal(found, false).open();
     else this.pausedNotice();
   }

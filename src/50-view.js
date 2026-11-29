@@ -142,7 +142,7 @@ function newChapterModal(p, preset = 'chapter') {
   new FormModal(preset === 'idea' ? 'New idea' : 'New chapter', [
     { key: 'title', label: 'Title', required: true },
     { key: 'kind', label: 'Type', type: 'select', options: DS_KINDS.map((k) => [k, KIND_LABEL[k]]), value: preset, desc: 'An Idea isn’t numbered or linked to Plot Weaver and doesn’t count toward words. Put it anywhere; turn it into a chapter later.' },
-    { key: 'pov', label: 'POV (optional)', list: [...new Set([...povCharacterNames(), ...allCharacters().map((f) => f.basename)])], placeholder: povCharacterNames().length ? 'e.g. ' + povCharacterNames().slice(0, 2).join(', ') : '', showIf: (i) => i.kind.value !== 'idea' },
+    { key: 'pov', label: 'POV (optional)', list: [...new Set([...povCharacterNames(), ...allCharacterNames()])], placeholder: povCharacterNames().length ? 'e.g. ' + povCharacterNames().slice(0, 2).join(', ') : '', showIf: (i) => i.kind.value !== 'idea' },
   ], 'Create', async (v) => {
     const f = await createChapter(p, v.title.trim(), { pov: v.pov, kind: v.kind });
     if (String(v.pov || '').trim() && v.kind !== 'idea') setTimeout(() => applyChapterPov(p, f.path, String(v.pov).trim()).catch(console.error), 300);

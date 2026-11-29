@@ -100,8 +100,8 @@ function planChapterSelect(p, obj, view) {
   s.addEventListener('change', () => { obj.ch = s.value; SG.saveSoon(); view.render(); }); return s;
 }
 function planCharacters() { try { return HOST.world ? WorldkeeperModule.storyguild.S.notesOf('character') : []; } catch (e) { return []; } }
-function planCharList(p) { const names = new Set([...povCharacterNames(), ...(p ? ((planOf(p).v.multipov || {}).threads || []).map((t) => t.name).filter(Boolean) : []), ...planCharacters().map((f) => f.basename)]); return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }))); }
-function planOpenChar(name) { const f = planCharacters().find((x) => x.basename === name); if (f) openFile(f); else notice(`No Worldkeeper character called “${name}”.`); }
+function planCharList(p) { const names = new Set([...povCharacterNames(), ...(p ? ((planOf(p).v.multipov || {}).threads || []).map((t) => t.name).filter(Boolean) : []), ...allCharacterNames()]); return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }))); }
+function planOpenChar(name) { const f = characterByName(name); if (f) openFile(f); else notice(`No Worldkeeper character called “${name}”.`); }
 const planTarget = (p, pct) => (p.targetWords ? `~${fmtN(Math.round((p.targetWords * pct) / 100 / 100) * 100)} words` : '');
 
 /* ---------- the tab ---------- */
@@ -310,7 +310,7 @@ function planMultiPov(view, p, body) {
     el('p', { class: 'ds-hint' }, 'One thread per viewpoint character. Each needs its own goal and arc, or readers will skim their chapters to get back to the others. ' + (HOST.world ? 'Naming a character here marks them as a POV character on their sheet, in the Manuscript’s POV menus and in Plot Weaver.' : '')),
     T.length ? T.map((t, i) => el('div', { class: 'ds-plan-thread', style: { '--th': color(t.name) } },
       el('div', { class: 'ds-row' }, el('span', { class: 'ds-plan-swatch' }), planPovInput(t, view), planInput(t, 'role', 'Role (hero, rival, witness…)'), el('span', { class: 'ds-grow' }),
-        t.name && characterByName(t.name) ? el('span', { class: 'ds-plan-povmark', title: 'Marked as a POV character on their sheet' }, '📖') : null, t.name ? btn('Open sheet', () => planOpenChar(t.name), 'ds-sm') : null, btn('✕', () => new ConfirmModal(`Remove ${t.name || 'this thread'}?`, 'Sections planned for it keep their text.', 'Remove', () => { T.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')),
+        t.name && characterByName(t.name) && isPovName(characterByName(t.name), t.name) ? el('span', { class: 'ds-plan-povmark', title: lc(t.name) === lc(characterByName(t.name).basename) ? 'A POV on their character sheet' : `A POV on ${characterByName(t.name).basename}’s character sheet (alias)` }, '📖') : null, t.name ? btn('Open sheet', () => planOpenChar(t.name), 'ds-sm') : null, btn('✕', () => new ConfirmModal(`Remove ${t.name || 'this thread'}?`, 'Sections planned for it keep their text.', 'Remove', () => { T.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')),
       el('div', { class: 'ds-plan-cols' }, [['goal', 'Goal', 'What they want in this book'], ['arc', 'Arc', 'Who they are at the start → at the end'], ['stakes', 'Stakes', 'What they stand to lose'], ['voice', 'Voice', 'How their chapters sound different']].map(([k, l, ph]) => planField(l, planTA(t, k, ph, 2)))))) : el('p', { class: 'ds-hint' }, 'No threads yet.')));
   // convergence points
   put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, (v.shape || 'braided') === 'braided' ? 'Crossings' : 'Convergence points'), btn('+ Point', () => { v.meets.push({ id: uid(), who: [] }); SG.saveSoon(); view.render(); }, 'ds-sm')),

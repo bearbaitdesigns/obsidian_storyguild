@@ -130,26 +130,22 @@ function draftHistoryModal(p) {
 function povCell(c, cards, p) {
   const seen = new Map(); for (const x of cards) if (x.pov && !seen.has(x.pov.id)) seen.set(x.pov.id, x.pov);
   const tags = [...seen.values()];
-  const chip = (nm, col, from) => el('span', { class: 'ds-pov' + (from && from.startsWith('From') ? ' is-cards' : ''), title: from || null }, col ? el('i', { style: { background: col } }) : null, nm);
-  const own = povNamesOf(c.pov); const out = [];
-  for (const nm of own) {
-    const t = tags.find((x) => lc(x.name) === lc(nm));
-    // a full name with POV aliases: show the alias tags from its Plot Weaver cards, or its single POV alias
-    const al = povTagsFor(nm, p).filter((x) => x.alias); const onCards = al.filter((x) => tags.some((t2) => lc(t2.name) === lc(x.name)));
-    if (!t && al.length && (onCards.length || al.length === 1)) { for (const x of (onCards.length ? onCards : al)) out.push(chip(x.name, x.color, `POV ${x.name} (alias of ${x.of})`)); continue; }
-    out.push(chip(nm, (t && t.color) || povColorFor(nm)));
-  }
-  for (const t of tags) if (!own.some((nm) => lc(nm) === lc(t.name)) && !out.some((x) => lc(x.textContent) === lc(t.name))) out.push(chip(t.name, t.color || '#888', 'From this chapter’s Plot Weaver cards'));
+  const chip = (nm, col, italic, tip) => el('span', { class: 'ds-pov' + (italic ? ' is-cards' : ''), title: tip || null }, col ? el('i', { style: { background: col } }) : null, nm);
+  const own = povNamesOf(c.pov);
+  const out = own.map((nm) => chip(nm, ((tags.find((t) => lc(t.name) === lc(nm)) || {}).color) || povColorFor(nm)));
+  const extra = tags.filter((t) => !own.some((nm) => lc(nm) === lc(t.name)));
+  for (const t of extra) out.push(chip(t.name, t.color || '#888', true, 'On this chapter’s Plot Weaver cards'));
+  // the chapter has no POV of its own yet: write its cards' POV tag to the note
+  if (p && !own.length && extra.length && !isIdea(c)) fillChapterPovsSoon(p);
   const inner = out.length ? el('span', { class: 'ds-povtags' }, out) : el('span', { class: 'ds-pov-empty' }, isIdea(c) ? '—' : '+ POV');
   if (!p || isIdea(c)) return inner;
-  const title = (own.length ? `From the note’s “${DSS().keys.pov}” property` : tags.length ? 'From this chapter’s Plot Weaver cards' : 'No POV yet') + ' · click to choose a POV character or alias';
-  return el('button', { class: 'ds-pov-pick', title, onclick: (e) => { e.stopPropagation(); chapterPovMenu(e, p, c); } }, inner);
+  return el('button', { class: 'ds-pov-pick', title: 'POV tag · click to choose', onclick: (e) => { e.stopPropagation(); chapterPovMenu(e, p, c); } }, inner);
 }
 function newChapterModal(p, preset = 'chapter') {
   new FormModal(preset === 'idea' ? 'New idea' : 'New chapter', [
     { key: 'title', label: 'Title', required: true },
     { key: 'kind', label: 'Type', type: 'select', options: DS_KINDS.map((k) => [k, KIND_LABEL[k]]), value: preset, desc: 'An Idea isn’t numbered or linked to Plot Weaver and doesn’t count toward words. Put it anywhere; turn it into a chapter later.' },
-    { key: 'pov', label: 'POV (optional)', list: [...new Set([...povCharacterNames(), ...allCharacterNames()])], placeholder: povCharacterNames().length ? 'e.g. ' + povCharacterNames().slice(0, 2).join(', ') : '', showIf: (i) => i.kind.value !== 'idea' },
+    { key: 'pov', label: 'POV (optional)', list: [...new Set([...povCharacterNames(), ...allCharacterNames()])], desc: 'A POV tag: one of a character’s aliases.', placeholder: povCharacterNames().length ? 'e.g. ' + povCharacterNames().slice(0, 2).join(', ') : '', showIf: (i) => i.kind.value !== 'idea' },
   ], 'Create', async (v) => {
     const f = await createChapter(p, v.title.trim(), { pov: v.pov, kind: v.kind });
     if (String(v.pov || '').trim() && v.kind !== 'idea') setTimeout(() => applyChapterPov(p, f.path, String(v.pov).trim()).catch(console.error), 300);

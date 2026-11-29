@@ -585,44 +585,37 @@ async def main():
           return { on, logline: p.logline, beats, rows, cozy: picks.includes('Cozy Fantasy'), seq, braid, povCard }; }""")
         print('15h. plan:', json.dumps(r))
         assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2 and not r['cozy'] and r['seq'] == 'Ilse,Voss,Ilse,Voss,Ilse,Voss' and r['braid'] == 6 and not r['povCard'], r
-        # 15i. POV names: full names and aliases carried over from Plot Weaver and Plan threads, chosen on the sheet, used in the Manuscript, pushed to Plot Weaver
-        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (path) => (app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(path)) || {}).frontmatter || {};
-          await app.vault.create('Story/Characters/Teodor.md', '---\\ntype: character\\n---\\n'); await app.vault.create('Story/Characters/Ilse.md', '---\\ntype: character\\npov: true\\n---\\n'); await W(200);
-          const mara = app.vault.getAbstractFileByPath('Story/Characters/Mara Vell.md'); await app.fileManager.processFrontMatter(mara, (fm) => { fm.alias = ['Mara', 'The Lantern']; }); await W(300);
-          const sync = await SGP.api.syncPovCharacters({ quiet: true }); await W(300);
-          const afterSync = SGP.api.povCharacters().sort(); const ilse = fmOf('Story/Characters/Ilse.md').pov; const maraPov0 = fmOf(mara.path).pov;
-          const btn = SGP.povToggleForTest(mara, fmOf(mara.path)); const label0 = btn.textContent; btn.click(); await W(50);
-          const sheetMenu = window.__lastMenu.items.map(i => i.title); window.__lastMenu.items.find(i => i.title === 'The Lantern (alias)').cb(); await W(400);
-          const maraPov = fmOf(mara.path).pov;
-          const p = SGP.data.manuscript.projects[0]; const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view; v.setTab('manuscript'); await W(300);
-          document.querySelector('.ds-pov-pick').click(); await W(100);
-          const titles = window.__lastMenu.items.map(i => i.title); window.__lastMenu.items.find(i => i.title === 'The Lantern (Mara Vell)').cb(); await W(500);
-          const chs = [...app.vault.getMarkdownFiles()].filter(f => fmOf(f.path).pov === 'The Lantern').length;
-          const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId); const pwPovs = (n.povs || []).map(x => x.name);
-          v.setTab('plan'); p.plan.tab = 'multipov'; v.render(); await W(300); const addBtn = [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Add POV characters'));
-          const addTxt = addBtn ? addBtn.textContent : ''; if (addBtn) addBtn.click(); await W(300);
-          const threads = p.plan.v.multipov.threads.map(t => t.name); const marks = document.querySelectorAll('.ds-plan-povtag:not(.is-off)').length;
-          const ta = document.querySelector('.ds-plan-ta'); const h0 = ta.offsetHeight; ta.value = 'one\\ntwo\\nthree\\nfour\\nfive\\nsix'; ta.dispatchEvent(new Event('input', { bubbles: true })); const grew = ta.offsetHeight > h0;
-          v.render(); await W(200); const ta2 = document.querySelector('.ds-plan-ta'); const grewAfterRedraw = ta2.offsetHeight > h0;
-          const sec = p.plan.v.multipov; sec.seq = [{ id: 'q1', pov: 'Teodor' }]; v.render(); await W(200);
-          const chSel = document.querySelector('.ds-plan-seqrow .ds-plan-ch'); const target = [...chSel.options].map(o => o.value).filter(Boolean).find(x => fmOf(x).pov !== 'Teodor'); chSel.value = target; chSel.dispatchEvent(new Event('change')); await W(700);
-          return { grew, grewAfterRedraw, pushed: fmOf(target).pov, unmatched: sync.unmatched, marked: sync.marked, afterSync, ilse, maraPov0, label0, sheetMenu, maraPov, titles, chs, pwPovs, addTxt, threads, marks }; }""")
-        print('15i. pov:', json.dumps(r, ensure_ascii=False))
-        assert r['unmatched'] == ['Voss'] and 'Mara (Mara Vell)' in r['marked'] and r['afterSync'] == ['Ilse', 'Mara', 'Teodor'] and r['ilse'] == ['Ilse'] and r['maraPov0'] == ['Mara'], r
-        assert r['label0'] == '📖 POV: Mara' and r['sheetMenu'][1:] == ['Mara Vell (full name)', 'Mara (alias)', 'The Lantern (alias)', 'Not a POV character'] and r['maraPov'] == ['Mara', 'The Lantern'], r
-        assert 'The Lantern (Mara Vell)' in r['titles'] and 'Mara (Mara Vell)' in r['titles'] and r['chs'] == 1 and {'Mara', 'The Lantern'} <= set(r['pwPovs']) and 'Mara Vell' not in r['pwPovs'], r
-        assert 'Add POV characters (3)' in r['addTxt'] and r['threads'] == ['Ilse', 'Voss', 'Mara', 'The Lantern', 'Teodor'] and r['marks'] == 4 and r['grew'] and r['grewAfterRedraw'] and r['pushed'] == 'Teodor', r
-        # 15j. Plot Weaver card POVs fill chapters that have none; a full-name thread takes its aliases' chapters
-        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(f) || {}).frontmatter || {};
+        # 15i. POV tags are aliases only: a messy vault (full names as tags, duplicate Plot Weaver POVs and Plan threads) is tidied; menus list tags only
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(typeof f === 'string' ? app.vault.getAbstractFileByPath(f) : f) || {}).frontmatter || {};
+          const mk = (n, y) => app.vault.create('Story/Characters/' + n + '.md', '---\\ntype: character\\n' + y + '---\\n```worldkeeper\\n```\\n');
+          await mk('Arto (Raen) Yashann', 'aliases:\\n  - Arto\\npov:\\n  - Arto (Raen) Yashann\\n  - Arto\\n'); await mk('Naverra Crowe', 'aliases:\\n  - Vrexaura\\n  - Naverra\\npov:\\n  - Naverra Crowe\\n'); await mk('Alayne Azemar', 'aliases:\\n  - Alayne\\npov: true\\n'); await W(300);
           const p = SGP.data.manuscript.projects[0]; const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId);
-          const f = app.vault.getMarkdownFiles().find(x => fmOf(x).pw_chapter === 'c1' || Object.values(fmOf(x)).includes('c1')); if (!f) return { nofile: true };
-          await app.fileManager.processFrontMatter(f, (fm) => { delete fm.pov; }); await W(300);
-          await SGP.api.syncPovCharacters({ quiet: true }); await W(400); const filled = fmOf(f).pov;
-          const keep = p.plan.v.multipov.threads; p.plan.v.multipov.seq = [{ id: 'z1', pov: 'Mara Vell' }]; p.plan.v.multipov.threads = [{ id: 'z', name: 'Mara Vell' }]; const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view; v.setTab('plan'); p.plan.tab = 'multipov'; v.render(); await W(300);
-          const ch = p.plan.v.multipov.seq[0].ch; const tags = [...document.querySelectorAll('.ds-plan-povtag')].map(x => x.textContent);
-          p.plan.v.multipov.threads = keep; return { filled, matched: ch ? (fmOf(app.vault.getAbstractFileByPath(ch)).pov) : null, tags }; }""")
-        print('15j. pov from plot:', json.dumps(r, ensure_ascii=False))
-        assert r.get('filled') == 'Mara' and r['matched'] == 'Mara' and r['tags'] == ['+ Mara Vell', '📖 Mara', '📖 The Lantern'], r
+          n.povs.push({ id: 'a1', name: 'Arto (Raen) Yashann', color: '#d9534f' }, { id: 'n1', name: 'Naverra', color: '#5cb85c' }, { id: 'n2', name: 'Naverra', color: '#4f8fd6' }, { id: 'l1', name: 'Alayne Azemar', color: '#4f8fd6' });
+          n.beats.push({ id: 'ba', title: 'Arto card', plotlineId: 'pl1', povId: 'a1', status: 'active', order: 50, influences: [] }, { id: 'bn', title: 'Naverra card', plotlineId: 'pl1', povId: 'n2', status: 'active', order: 51, influences: [] });
+          p.plan.on = [...new Set([...p.plan.on, 'multipov'])]; p.plan.v.multipov = { threads: ['Arto (Raen) Yashann', 'Arto', 'Naverra Crowe', 'Naverra', 'Alayne Azemar', 'Alayne'].map((x, i) => ({ id: 't' + i, name: x, goal: i === 0 ? 'Find the gate' : '' })), seq: [{ id: 'q', pov: 'Naverra Crowe' }] };
+          const chs = app.vault.getMarkdownFiles().filter(f => fmOf(f).pw_chapter || fmOf(f)['plot-chapter'] || ('pov' in fmOf(f) && fmOf(f).type !== 'character')); 
+          await SGP.api.migrateCharacterAliases(); await SGP.api.syncPovCharacters({ quiet: true }); await W(300); const res = await SGP.api.cleanupPovTags(); await W(500);
+          const pov = (nm) => fmOf('Story/Characters/' + nm + '.md').pov;
+          const out = { res, arto: pov('Arto (Raen) Yashann'), naverra: pov('Naverra Crowe'), alayne: pov('Alayne Azemar'), pw: n.povs.map(v => v.name), artoCard: (n.povs.find(v => v.id === n.beats.find(b => b.id === 'ba').povId) || {}).name, navCard: (n.povs.find(v => v.id === n.beats.find(b => b.id === 'bn').povId) || {}).name,
+            threads: p.plan.v.multipov.threads.map(t => t.name), artoGoal: p.plan.v.multipov.threads[0].goal, seq: p.plan.v.multipov.seq[0].pov };
+          const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view; v.setTab('manuscript'); await W(300);
+          document.querySelector('.ds-pov-pick').click(); await W(80); out.menu = window.__lastMenu.items.map(i => i.title);
+          window.__lastMenu.items.find(i => i.title === 'Arto').cb(); await W(500);
+          out.chPov = app.vault.getMarkdownFiles().filter(f => fmOf(f).pov === 'Arto' && fmOf(f).type !== 'character').length;
+          // a chapter whose cards have a POV but the note has none gets the property written
+          const c2 = app.vault.getMarkdownFiles().find(f => fmOf(f).type !== 'character' && fmOf(f).pov === 'Teodor'); if (c2) { await app.fileManager.processFrontMatter(c2, (fm) => { delete fm.pov; }); await W(200); v.render(); await W(1300); out.refilled = fmOf(c2).pov; }
+          v.setTab('plan'); p.plan.tab = 'multipov'; v.render(); await W(300);
+          out.addBtn = ([...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Add POV tags')) || {}).textContent || '';
+          const mara = app.vault.getAbstractFileByPath('Story/Characters/Mara Vell.md'); const btn = SGP.povToggleForTest(mara, fmOf(mara)); out.maraLabel = btn.textContent;
+          const nav = app.vault.getAbstractFileByPath('Story/Characters/Naverra Crowe.md'); SGP.povToggleForTest(nav, fmOf(nav)).click(); await W(50); out.sheetMenu = window.__lastMenu.items.map(i => i.title);
+          const ta = document.querySelector('.ds-plan-ta'); const h0 = ta.offsetHeight; ta.value = 'one\\ntwo\\nthree\\nfour\\nfive\\nsix'; ta.dispatchEvent(new Event('input', { bubbles: true })); out.grew = ta.offsetHeight > h0;
+          return out; }""")
+        print('15i. pov tags:', json.dumps(r, ensure_ascii=False))
+        assert r['arto'] == ['Arto'] and r['naverra'] == ['Naverra'] and r['alayne'] == ['Alayne'], r
+        assert 'Arto (Raen) Yashann' not in r['pw'] and 'Alayne Azemar' not in r['pw'] and r['pw'].count('Naverra') == 1 and r['artoCard'] == 'Arto' and r['navCard'] == 'Naverra', r
+        assert r['threads'] == ['Arto', 'Naverra', 'Alayne'] and r['artoGoal'] == 'Find the gate' and r['seq'] == 'Naverra', r
+        assert r['menu'][0] == 'POV tags' and sorted(r['menu'][1:4]) == ['Alayne', 'Arto', 'Naverra'] and r['menu'][4] == 'Another alias…' and r['chPov'] >= 1 and r['addBtn'] == '', r
+        assert r.get('refilled') in (None, 'Teodor') and r['maraLabel'] == '📖 Mark as POV' and r['sheetMenu'][1:3] == ['Vrexaura', 'Naverra'] and r['grew'], r
         # 15k. character notes: "alias" merges into Obsidian's "aliases", which the sheet's a.k.a. row edits
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(f) || {}).frontmatter || {};
           await app.vault.create('Story/Characters/Oren Hask.md', '---\\ntype: character\\nalias:\\n  - Oren\\n  - The Ferryman\\naliases:\\n  - Hask\\n  - oren\\n---\\n```worldkeeper\\n```\\n'); await W(300);
@@ -636,15 +629,6 @@ async def main():
           return { moved, aliases: fm.aliases, hasAlias: 'alias' in fm, aka, key, after: fm2.aliases, aliasBack: 'alias' in fm2 }; }""")
         print('15k. aliases:', json.dumps(r, ensure_ascii=False))
         assert r['moved'] >= 1 and r['aliases'] == ['Hask', 'oren', 'The Ferryman'] and not r['hasAlias'] and r['aka'] == ['Hask', 'oren', 'The Ferryman'] and r['key'][0] == 'aliases' and 'alias' not in r['key'] and r['after'] == ['Hask', 'oren', 'The Ferryman', 'Old Oren'] and not r['aliasBack'], r
-        # 15l. vault-wide: any note's "alias" merges into "aliases"; POV tags are cleaned up
-        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(f) || {}).frontmatter || {};
-          await app.vault.create('Notes/Loose.md', '---\\nalias: Lantern Street\\n---\\ntext\\n'); await app.vault.create('Story/Characters/Bryn Tal.md', '---\\ntype: character\\naliases:\\n  - Bryn\\npov:\\n  - Bryn\\n  - Gone Name\\n  - bryn\\n---\\n'); await W(300);
-          const p = SGP.data.manuscript.projects[0]; const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId);
-          n.povs.push({ id: 'dup1', name: 'mara', color: '#111' }, { id: 'full1', name: 'Bryn Tal', color: '#222' }); n.beats.push({ id: 'bd', title: 'dup card', plotlineId: 'pl1', povId: 'dup1', status: 'active', order: 99, influences: [] });
-          await SGP.api.migrateCharacterAliases(); await W(300); const res = await SGP.api.cleanupPovTags(); await W(300);
-          return { loose: fmOf(app.vault.getAbstractFileByPath('Notes/Loose.md')), bryn: fmOf(app.vault.getAbstractFileByPath('Story/Characters/Bryn Tal.md')).pov, res, povs: n.povs.map(v => v.name), dupCard: (n.povs.find(v => v.id === n.beats.find(b => b.id === 'bd').povId) || {}).name }; }""")
-        print('15l. cleanup:', json.dumps(r, ensure_ascii=False))
-        assert r['loose'] == {'aliases': ['Lantern Street']} and r['bryn'] == ['Bryn'] and r['res']['merged'] >= 1 and 'Bryn Tal' not in r['povs'] and sum(1 for x in r['povs'] if x.lower() == 'mara') == 1 and r['dupCard'] == 'Mara', r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

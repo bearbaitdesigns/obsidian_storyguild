@@ -716,6 +716,30 @@ body.sg-phone { --sg-sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0p
 .ds-plan-povbar button.is-on { background: var(--interactive-accent); color: var(--text-on-accent); }
 .sg-phone .ds-plan-tl-scalerow { grid-template-columns: 1fr; }
 .sg-phone .ds-plan-tl-scalerow > div:first-child { display: none; }
+.ds-plan-thread { border-left: 4px solid var(--th, var(--interactive-accent)); padding: 8px 10px 4px 12px; margin: 10px 0; background: var(--background-primary); border-radius: 8px; }
+.ds-plan-swatch { width: 14px; height: 14px; border-radius: 50%; background: var(--th); flex: none; }
+.ds-plan-povchip.is-on { background: var(--th, var(--interactive-accent)); color: #fff; border-color: transparent; }
+button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-shadow: none; }
+.ds-plan-pct-in input { width: 60px; }
+.ds-plan-braid-wrap { overflow-x: auto; margin: 8px 0 12px; padding: 4px 0; }
+.ds-plan-braid-name { font-size: 12px; fill: var(--text-muted); }
+.ds-plan-braid-lane { stroke: var(--background-modifier-border); stroke-dasharray: 3 4; }
+.ds-plan-braid-meet { fill: color-mix(in srgb, var(--interactive-accent) 22%, transparent); stroke: var(--interactive-accent); stroke-width: 1; }
+.ds-plan-seq { display: flex; flex-direction: column; gap: 4px; }
+.ds-plan-seqrow { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-left: 4px solid var(--th, var(--background-modifier-border)); background: var(--background-primary); border-radius: 6px; flex-wrap: wrap; }
+.ds-plan-seqrow input { flex: 1; min-width: 160px; }
+.ds-plan-seqno { font-family: var(--font-monospace); font-size: .8em; color: var(--text-muted); width: 22px; text-align: right; }
+.ds-plan-dotc { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.ds-plan-warn { color: var(--text-error); }
+.ds-plan-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.ds-plan-barrow { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; }
+.ds-plan-barrow small { color: var(--text-muted); white-space: nowrap; }
+.ds-plan-thread > .ds-row .ds-plan-in, .ds-plan-pair > .ds-row .ds-plan-in { width: auto; flex: 1 1 160px; min-width: 120px; }
+.ds-plan-thread > .ds-row, .ds-plan-pair > .ds-row { flex-wrap: wrap; }
+.ds-plan-pct-in { flex: none; }
+.ds-plan-pct-in .ds-plan-in { width: 64px !important; flex: none !important; min-width: 0 !important; }
+.ds-plan-autotag { font-size: .7em; text-transform: uppercase; letter-spacing: .05em; color: var(--interactive-accent); border: 1px solid var(--interactive-accent); border-radius: 4px; padding: 0 4px; }
+.ds-plan-auto { font-size: .85em; color: var(--interactive-accent); margin: 4px 0 8px; }
 
 /* ---- Worldkeeper ---- */
 /* ==========================================================================

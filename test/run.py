@@ -576,13 +576,14 @@ async def main():
           [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Use as the book')).click(); await W(200);
           p.plan.tab = 'savethecat'; v.render(); await W(300); const beats = document.querySelectorAll('.ds-plan-beat').length;
           p.plan.tab = 'overview'; v.render(); await W(300); const rows = document.querySelectorAll('.ds-plan-tl-row').length;
-          // POV characters: typed in, and taken from Plot Weaver, with the card's own buttons
-          const inp = document.querySelector('.ds-plan-povs + .ds-row input'); inp.value = 'Kestrel'; [...document.querySelectorAll('.ds-row button')].find(b => b.textContent === 'Add').click(); await W(300);
-          const useBtn = [...document.querySelectorAll('.ds-row button')].find(b => b.textContent.startsWith('Use Plot Weaver')); if (useBtn) { useBtn.click(); await W(300); }
-          const chips = [...document.querySelectorAll('.ds-plan-povchip')].map(c => c.firstChild.textContent);
-          return { on, logline: p.logline, beats, rows, chips, saved: [...p.plan.povs], pwPovs: !!useBtn }; }""")
+          p.plan.tab = 'toolkit'; v.render(); await W(300); const picks = [...document.querySelectorAll('.ds-plan-pick b')].map(b => b.textContent);
+          [...document.querySelectorAll('.ds-plan-pick')].find(b => b.querySelector('b').textContent.startsWith('Multi-POV')).click(); await W(200);
+          p.plan.v.multipov = { threads: [{ id: 'a', name: 'Ilse' }, { id: 'b', name: 'Voss' }] }; p.plan.tab = 'multipov'; v.render(); await W(300);
+          [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Fill a rotation')).click(); await W(300);
+          const seq = p.plan.v.multipov.seq.map(x => x.pov).join(','); const braid = document.querySelectorAll('.ds-plan-braid circle').length; const povCard = !!document.querySelector('.ds-plan-povbar');
+          return { on, logline: p.logline, beats, rows, cozy: picks.includes('Cozy Fantasy'), seq, braid, povCard }; }""")
         print('15h. plan:', json.dumps(r))
-        assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2 and r['chips'][0] == 'Kestrel' and r['chips'] == r['saved'] and (not r['pwPovs'] or len(r['chips']) > 1), r
+        assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2 and not r['cozy'] and r['seq'] == 'Ilse,Voss,Ilse,Voss,Ilse,Voss' and r['braid'] == 6 and not r['povCard'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

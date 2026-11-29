@@ -75,10 +75,10 @@ const STC_GENRES = [['Monster in the House', 'A monster, a house, a sin: survive
   ['Buddy Love', 'Two who complete each other: friends, lovers, a pet.'], ['Whydunit', 'A mystery that reveals the dark side of human nature.'], ['Fool Triumphant', 'An underdog, underestimated, beats the establishment.'], ['Institutionalized', 'A group, its rules, and one who sees through them.'], ['Superhero', 'An extraordinary person in an ordinary world.']];
 const SG_GENRES = ['Action', 'War', 'Horror', 'Crime', 'Thriller', 'Western', 'Love', 'Performance', 'Society', 'Status', 'Worldview', 'Morality'];
 const planMethod = (id) => PLAN_METHODS.find((m) => m.id === id);
-function planOf(p) { p.plan = p.plan || {}; const P = p.plan; P.on = Array.isArray(P.on) ? P.on.filter((id) => planMethod(id)) : []; P.v = P.v || {}; return P; }
+function planOf(p) { p.plan = p.plan || {}; const P = p.plan; if (!Array.isArray(P.on)) P.on = []; for (let i = P.on.length - 1; i >= 0; i--) if (!planMethod(P.on[i])) P.on.splice(i, 1); P.v = P.v || {}; return P; }
 const planV = (p, id) => { const P = planOf(p); P.v[id] = P.v[id] || {}; return P.v[id]; };
 /** point-of-view characters for the whole plan; a structure can be planned for the whole book and for each of them */
-const planPovs = (p) => { const P = planOf(p); P.povs = Array.isArray(P.povs) ? P.povs.filter(Boolean) : []; return P.povs; };
+const planPovs = (p) => { const P = planOf(p); if (!Array.isArray(P.povs)) P.povs = []; for (let i = P.povs.length - 1; i >= 0; i--) if (!P.povs[i]) P.povs.splice(i, 1); return P.povs; }; // the same array every time, so buttons that add to it keep working
 /** the beat set for one view of a structure: '' = the whole book, otherwise a POV's own */
 function planBeatSet(v, pov) { if (!pov) { v.b = v.b || {}; return v.b; } v.pov = v.pov || {}; v.pov[pov] = v.pov[pov] || {}; v.pov[pov].b = v.pov[pov].b || {}; return v.pov[pov].b; }
 const planSplit = (x) => String(x || '').split(/\s*[,&]\s*|\s+and\s+/).map((y) => y.trim()).filter(Boolean);

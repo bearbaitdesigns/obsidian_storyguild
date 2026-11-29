@@ -576,9 +576,13 @@ async def main():
           [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Use as the book')).click(); await W(200);
           p.plan.tab = 'savethecat'; v.render(); await W(300); const beats = document.querySelectorAll('.ds-plan-beat').length;
           p.plan.tab = 'overview'; v.render(); await W(300); const rows = document.querySelectorAll('.ds-plan-tl-row').length;
-          return { on, logline: p.logline, beats, rows }; }""")
+          // POV characters: typed in, and taken from Plot Weaver, with the card's own buttons
+          const inp = document.querySelector('.ds-plan-povs + .ds-row input'); inp.value = 'Kestrel'; [...document.querySelectorAll('.ds-row button')].find(b => b.textContent === 'Add').click(); await W(300);
+          const useBtn = [...document.querySelectorAll('.ds-row button')].find(b => b.textContent.startsWith('Use Plot Weaver')); if (useBtn) { useBtn.click(); await W(300); }
+          const chips = [...document.querySelectorAll('.ds-plan-povchip')].map(c => c.firstChild.textContent);
+          return { on, logline: p.logline, beats, rows, chips, saved: [...p.plan.povs], pwPovs: !!useBtn }; }""")
         print('15h. plan:', json.dumps(r))
-        assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2, r
+        assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2 and r['chips'][0] == 'Kestrel' and r['chips'] == r['saved'] and (not r['pwPovs'] or len(r['chips']) > 1), r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

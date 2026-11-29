@@ -3,7 +3,7 @@
    ===================================================================== */
 class StoryguildPlugin extends Plugin {
   async onload() {
-    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
+    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);
@@ -69,8 +69,8 @@ class StoryguildPlugin extends Plugin {
     const anyOld = Object.values(found).some(Boolean);
     if (this.data.migration.state === 'new' && !anyOld) { this.data.migration = { state: 'done', mode: 'none', at: new Date().toISOString() }; this.saveSoon(); }
     await this.loadSections();
-    // carry existing POVs (chapters, Plot Weaver) over to POV characters, once
-    if (!this.data.povSynced && HOST.world) setTimeout(async () => { try { await syncPovCharacters({ quiet: true }); this.data.povSynced = true; this.saveSoon(); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
+    // carry POVs over on every start: Plot Weaver and chapter POVs onto character sheets (aliases too), card POVs onto chapters without one
+    if (HOST.world || HOST.plot) setTimeout(async () => { try { await syncPovCharacters({ quiet: true }); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
     if (this.data.migration.state === 'new' && anyOld) new MigrationModal(found, false).open();
     else this.pausedNotice();
   }

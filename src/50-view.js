@@ -130,12 +130,19 @@ function draftHistoryModal(p) {
 function povCell(c, cards, p) {
   const seen = new Map(); for (const x of cards) if (x.pov && !seen.has(x.pov.id)) seen.set(x.pov.id, x.pov);
   const tags = [...seen.values()];
-  let inner;
-  if (c.pov) { const names = povNamesOf(c.pov); inner = el('span', { class: 'ds-povtags' }, names.map((nm) => { const col = (tags.find((t) => String(t.name).toLowerCase() === nm.toLowerCase()) || {}).color || povColorFor(nm); return el('span', { class: 'ds-pov' }, col ? el('i', { style: { background: col } }) : null, nm); })); }
-  else if (tags.length) inner = el('span', { class: 'ds-povtags is-cards' }, tags.map((t) => el('span', { class: 'ds-pov' }, el('i', { style: { background: t.color || '#888' } }), t.name)));
-  else inner = el('span', { class: 'ds-pov-empty' }, isIdea(c) ? '—' : '+ POV');
+  const chip = (nm, col, from) => el('span', { class: 'ds-pov' + (from && from.startsWith('From') ? ' is-cards' : ''), title: from || null }, col ? el('i', { style: { background: col } }) : null, nm);
+  const own = povNamesOf(c.pov); const out = [];
+  for (const nm of own) {
+    const t = tags.find((x) => lc(x.name) === lc(nm));
+    // a full name with POV aliases: show the alias tags from its Plot Weaver cards, or its single POV alias
+    const al = povTagsFor(nm, p).filter((x) => x.alias); const onCards = al.filter((x) => tags.some((t2) => lc(t2.name) === lc(x.name)));
+    if (!t && al.length && (onCards.length || al.length === 1)) { for (const x of (onCards.length ? onCards : al)) out.push(chip(x.name, x.color, `POV ${x.name} (alias of ${x.of})`)); continue; }
+    out.push(chip(nm, (t && t.color) || povColorFor(nm)));
+  }
+  for (const t of tags) if (!own.some((nm) => lc(nm) === lc(t.name)) && !out.some((x) => lc(x.textContent) === lc(t.name))) out.push(chip(t.name, t.color || '#888', 'From this chapter’s Plot Weaver cards'));
+  const inner = out.length ? el('span', { class: 'ds-povtags' }, out) : el('span', { class: 'ds-pov-empty' }, isIdea(c) ? '—' : '+ POV');
   if (!p || isIdea(c)) return inner;
-  const title = (c.pov ? `From the note’s “${DSS().keys.pov}” property` : tags.length ? 'From this chapter’s Plot Weaver cards' : 'No POV yet') + ' · click to choose a POV character';
+  const title = (own.length ? `From the note’s “${DSS().keys.pov}” property` : tags.length ? 'From this chapter’s Plot Weaver cards' : 'No POV yet') + ' · click to choose a POV character or alias';
   return el('button', { class: 'ds-pov-pick', title, onclick: (e) => { e.stopPropagation(); chapterPovMenu(e, p, c); } }, inner);
 }
 function newChapterModal(p, preset = 'chapter') {

@@ -100,7 +100,9 @@ function planChapterSelect(p, obj, view) {
   s.addEventListener('change', () => { obj.ch = s.value; SG.saveSoon(); view.render(); }); return s;
 }
 function planCharacters() { try { return HOST.world ? WorldkeeperModule.storyguild.S.notesOf('character') : []; } catch (e) { return []; } }
-function planCharList(p) { const names = new Set([...povCharacterNames(), ...(p ? ((planOf(p).v.multipov || {}).threads || []).map((t) => t.name).filter(Boolean) : []), ...allCharacterNames()]); return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }))); }
+function planCharList(p) { const names = new Set([...povCharacterNames(), ...(p ? ((planOf(p).v.multipov || {}).threads || []).map((t) => t.name).filter(Boolean) : []), ...allCharacterNames()]);
+  const label = (nm) => { const f = characterByName(nm); if (!f) return ''; const al = lc(canonName(f, nm)) !== lc(f.basename); return (isPovName(f, nm) ? '📖 POV' : '') + (al ? `${isPovName(f, nm) ? ' · ' : ''}alias of ${f.basename}` : ''); };
+  return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }, label(n)))); }
 function planOpenChar(name) { const f = characterByName(name); if (f) openFile(f); else notice(`No Worldkeeper character called “${name}”.`); }
 const planTarget = (p, pct) => (p.targetWords ? `~${fmtN(Math.round((p.targetWords * pct) / 100 / 100) * 100)} words` : '');
 
@@ -297,7 +299,7 @@ const MPOV_SHAPES = [['braided', 'Braided', 'Threads run side by side through th
 const MPOV_COLORS = ['#4f8fd6', '#d9534f', '#5cb85c', '#e0a030', '#9b6ad6', '#3fb6b2', '#d97a3f', '#c05c8a'];
 function planMultiPov(view, p, body) {
   const v = planV(p, 'multipov'); v.threads = v.threads || []; v.meets = v.meets || []; v.seq = v.seq || []; const T = v.threads;
-  const names = T.map((t) => t.name).filter(Boolean); const color = (nm) => MPOV_COLORS[Math.max(0, names.indexOf(nm)) % MPOV_COLORS.length];
+  const names = T.map((t) => t.name).filter(Boolean); const color = (nm) => planPovColor(p, nm) || MPOV_COLORS[Math.max(0, names.indexOf(nm)) % MPOV_COLORS.length];
   put(body, planCharList(p));
   // shape
   put(body, card('Shape', el('div', { class: 'ds-plan-genres' }, MPOV_SHAPES.map(([k, l, d]) => el('button', { class: (v.shape || 'braided') === k ? 'is-on' : '', onclick: () => { v.shape = k; SG.saveSoon(); view.render(); } }, el('b', {}, l), el('small', {}, d)))),
@@ -309,8 +311,8 @@ function planMultiPov(view, p, body) {
       btn('+ Thread', () => { T.push({ id: uid() }); SG.saveSoon(); view.render(); }, 'ds-sm')),
     el('p', { class: 'ds-hint' }, 'One thread per viewpoint character. Each needs its own goal and arc, or readers will skim their chapters to get back to the others. ' + (HOST.world ? 'Naming a character here marks them as a POV character on their sheet, in the Manuscript’s POV menus and in Plot Weaver.' : '')),
     T.length ? T.map((t, i) => el('div', { class: 'ds-plan-thread', style: { '--th': color(t.name) } },
-      el('div', { class: 'ds-row' }, el('span', { class: 'ds-plan-swatch' }), planPovInput(t, view), planInput(t, 'role', 'Role (hero, rival, witness…)'), el('span', { class: 'ds-grow' }),
-        t.name && characterByName(t.name) && isPovName(characterByName(t.name), t.name) ? el('span', { class: 'ds-plan-povmark', title: lc(t.name) === lc(characterByName(t.name).basename) ? 'A POV on their character sheet' : `A POV on ${characterByName(t.name).basename}’s character sheet (alias)` }, '📖') : null, t.name ? btn('Open sheet', () => planOpenChar(t.name), 'ds-sm') : null, btn('✕', () => new ConfirmModal(`Remove ${t.name || 'this thread'}?`, 'Sections planned for it keep their text.', 'Remove', () => { T.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')),
+      el('div', { class: 'ds-row' }, el('span', { class: 'ds-plan-swatch' }), planPovInput(t, view), planThreadTags(p, t, view), planInput(t, 'role', 'Role (hero, rival, witness…)'), el('span', { class: 'ds-grow' }),
+        t.name ? btn('Open sheet', () => planOpenChar(t.name), 'ds-sm') : null, btn('✕', () => new ConfirmModal(`Remove ${t.name || 'this thread'}?`, 'Sections planned for it keep their text.', 'Remove', () => { T.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')),
       el('div', { class: 'ds-plan-cols' }, [['goal', 'Goal', 'What they want in this book'], ['arc', 'Arc', 'Who they are at the start → at the end'], ['stakes', 'Stakes', 'What they stand to lose'], ['voice', 'Voice', 'How their chapters sound different']].map(([k, l, ph]) => planField(l, planTA(t, k, ph, 2)))))) : el('p', { class: 'ds-hint' }, 'No threads yet.')));
   // convergence points
   put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, (v.shape || 'braided') === 'braided' ? 'Crossings' : 'Convergence points'), btn('+ Point', () => { v.meets.push({ id: uid(), who: [] }); SG.saveSoon(); view.render(); }, 'ds-sm')),
@@ -338,6 +340,25 @@ function planMultiPov(view, p, body) {
   // balance, from the plan and from the manuscript's POV property
   put(body, planPovBalance(p, v, names, color));
 }
+/** does a chapter's POV name belong to a thread? The same name, or an alias of the character the thread names in full (unless the alias has its own thread) */
+function planPovMatch(thread, chName, names) {
+  if (lc(thread) === lc(chName)) return true; if ((names || []).some((nm) => lc(nm) === lc(chName))) return false;
+  const f = characterByName(thread); return !!f && lc(canonName(f, thread)) === lc(f.basename) && characterByName(chName) === f;
+}
+/** a POV name's colour: from Plot Weaver; a full name takes its first POV alias's colour */
+function planPovColor(p, nm) { if (!nm) return null; const c = povColorFor(nm); if (c) return c; const t = povTagsFor(nm, p).find((x) => x.color); return t ? t.color : null; }
+/** beside a thread's name: its POV tags (aliases) in Plot Weaver colours; aliases not yet POVs can be switched on */
+function planThreadTags(p, t, view) {
+  if (!t.name) return null; const f = characterByName(t.name); if (!f) return null;
+  const own = canonName(f, t.name); const isFull = lc(own) === lc(f.basename); const n = linkedNovel(p);
+  const col = (nm) => n && ((n.povs || []).find((v) => lc(v.name) === lc(nm)) || {}).color;
+  const names = isFull ? charNames(f) : [own];
+  const tags = names.map((nm, i) => { const on = isPovName(f, nm); const c = col(nm);
+    const tip = on ? `POV tag “${nm}”${lc(nm) === lc(f.basename) ? '' : ` (alias of ${f.basename})`}${c ? ' · colour from Plot Weaver' : ''}` : `“${nm}” is ${i === 0 && isFull ? 'their full name' : 'an alias'} but not a POV yet: click to make it one`;
+    return el('span', { class: 'ds-plan-povtag' + (on ? '' : ' is-off'), style: c ? { '--th': c } : null, title: tip, onclick: on ? null : () => setPovName(f, nm, true, { quiet: true }).then(() => view.render()) }, on ? el('i') : null, (on ? '📖 ' : '+ ') + nm); });
+  if (isFull && names.length === 1 && !isPovName(f, own)) return el('span', { class: 'ds-plan-povtags' }, tags);
+  return el('span', { class: 'ds-plan-povtags' }, isFull ? tags : [tags[0], el('small', { class: 'ds-hint' }, `alias of ${f.basename}`)]);
+}
 /** a thread's POV character field: naming a character marks them as a POV character */
 function planPovInput(t, view) {
   const i = planInput(t, 'name', 'POV character', 'ds-plan-chars');
@@ -347,7 +368,7 @@ function planPovInput(t, view) {
 /** a braid section set to a chapter by hand: the chapter takes the section's POV (in its note and its Plot Weaver cards) */
 function planPushPov(p, x) {
   if (!x.ch || !x.pov) return; const c = planChapters(p).find((c2) => c2.file.path === x.ch); if (!c) return;
-  if (planPovNames(c.pov).some((nm) => nm.toLowerCase() === x.pov.toLowerCase())) return;
+  if (planPovNames(c.pov).some((nm) => planPovMatch(x.pov, nm, [x.pov]))) return;
   applyChapterPov(p, x.ch, x.pov).then(() => notice(`“${c.title}” now has ${x.pov} as its POV.`)).catch(console.error);
 }
 /** the POV property of a chapter, as names: "[[Mara]], Teodor" → ['Mara', 'Teodor'] */
@@ -359,7 +380,7 @@ function planBraidFromChapters(p, v, names) {
   for (const x of v.seq) {
     if (x.chAuto && x.ch && !chs.some((c) => c.file.path === x.ch)) { x.ch = ''; changed = true; } // its chapter is gone
     if (x.ch || x.chOff || !x.pov) continue;
-    const c = chs.find((c2) => !used.has(c2.file.path) && planPovNames(c2.pov).some((nm) => nm.toLowerCase() === x.pov.toLowerCase()));
+    const c = chs.find((c2) => !used.has(c2.file.path) && planPovNames(c2.pov).some((nm) => planPovMatch(x.pov, nm, names)));
     if (c) { x.ch = c.file.path; x.chAuto = true; used.add(c.file.path); n++; changed = true; }
   }
   if (changed) SG.saveSoon();
@@ -385,7 +406,7 @@ function planBraid(p, v, names, color) {
 }
 function planPovBalance(p, v, names, color) {
   const rows = names.map((nm) => { const idx = v.seq.map((x, i) => (x.pov === nm ? i : -1)).filter((i) => i >= 0); let gap = 0; for (let i = 1; i < idx.length; i++) gap = Math.max(gap, idx[i] - idx[i - 1] - 1); return { nm, n: idx.length, gap }; });
-  const chs = planChapters(p); const byPov = {}; let tot = 0; for (const c of chs) { const pvs = planPovNames(c.pov); if (!pvs.length) continue; for (const pv0 of pvs) { const pv = names.find((nm) => nm.toLowerCase() === pv0.toLowerCase()) || pv0; byPov[pv] = (byPov[pv] || 0) + (c.words || 0) / pvs.length; } tot += c.words || 0; }
+  const chs = planChapters(p); const byPov = {}; let tot = 0; for (const c of chs) { const pvs = planPovNames(c.pov); if (!pvs.length) continue; for (const pv0 of pvs) { const pv = names.find((nm) => nm.toLowerCase() === pv0.toLowerCase()) || names.find((nm) => planPovMatch(nm, pv0, names)) || pv0; byPov[pv] = (byPov[pv] || 0) + (c.words || 0) / pvs.length; } tot += c.words || 0; }
   const msRows = Object.entries(byPov).sort((a, b) => b[1] - a[1]);
   return card('Balance', el('div', { class: 'ds-plan-cols' },
     el('div', {}, el('small', { class: 'ds-plan-lab' }, 'In the plan'), rows.length && v.seq.length ? el('table', { class: 'ds-table' }, el('thead', {}, el('tr', {}, ['Thread', 'Sections', 'Longest absence'].map((t) => el('th', {}, t)))),

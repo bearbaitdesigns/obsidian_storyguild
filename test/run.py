@@ -600,7 +600,7 @@ async def main():
           const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId); const pwPovs = (n.povs || []).map(x => x.name);
           v.setTab('plan'); p.plan.tab = 'multipov'; v.render(); await W(300); const addBtn = [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Add POV characters'));
           const addTxt = addBtn ? addBtn.textContent : ''; if (addBtn) addBtn.click(); await W(300);
-          const threads = p.plan.v.multipov.threads.map(t => t.name); const marks = document.querySelectorAll('.ds-plan-povmark').length;
+          const threads = p.plan.v.multipov.threads.map(t => t.name); const marks = document.querySelectorAll('.ds-plan-povtag:not(.is-off)').length;
           const ta = document.querySelector('.ds-plan-ta'); const h0 = ta.offsetHeight; ta.value = 'one\\ntwo\\nthree\\nfour\\nfive\\nsix'; ta.dispatchEvent(new Event('input', { bubbles: true })); const grew = ta.offsetHeight > h0;
           v.render(); await W(200); const ta2 = document.querySelector('.ds-plan-ta'); const grewAfterRedraw = ta2.offsetHeight > h0;
           const sec = p.plan.v.multipov; sec.seq = [{ id: 'q1', pov: 'Teodor' }]; v.render(); await W(200);
@@ -611,6 +611,17 @@ async def main():
         assert r['label0'] == '📖 POV: Mara' and r['sheetMenu'][1:] == ['Mara Vell (full name)', 'Mara (alias)', 'The Lantern (alias)', 'Not a POV character'] and r['maraPov'] == ['Mara', 'The Lantern'], r
         assert 'The Lantern (Mara Vell)' in r['titles'] and 'Mara (Mara Vell)' in r['titles'] and r['chs'] == 1 and {'Mara', 'The Lantern'} <= set(r['pwPovs']) and 'Mara Vell' not in r['pwPovs'], r
         assert 'Add POV characters (3)' in r['addTxt'] and r['threads'] == ['Ilse', 'Voss', 'Mara', 'The Lantern', 'Teodor'] and r['marks'] == 4 and r['grew'] and r['grewAfterRedraw'] and r['pushed'] == 'Teodor', r
+        # 15j. Plot Weaver card POVs fill chapters that have none; a full-name thread takes its aliases' chapters
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (f) => (app.metadataCache.getFileCache(f) || {}).frontmatter || {};
+          const p = SGP.data.manuscript.projects[0]; const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId);
+          const f = app.vault.getMarkdownFiles().find(x => fmOf(x).pw_chapter === 'c1' || Object.values(fmOf(x)).includes('c1')); if (!f) return { nofile: true };
+          await app.fileManager.processFrontMatter(f, (fm) => { delete fm.pov; }); await W(300);
+          await SGP.api.syncPovCharacters({ quiet: true }); await W(400); const filled = fmOf(f).pov;
+          const keep = p.plan.v.multipov.threads; p.plan.v.multipov.seq = [{ id: 'z1', pov: 'Mara Vell' }]; p.plan.v.multipov.threads = [{ id: 'z', name: 'Mara Vell' }]; const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view; v.setTab('plan'); p.plan.tab = 'multipov'; v.render(); await W(300);
+          const ch = p.plan.v.multipov.seq[0].ch; const tags = [...document.querySelectorAll('.ds-plan-povtag')].map(x => x.textContent);
+          p.plan.v.multipov.threads = keep; return { filled, matched: ch ? (fmOf(app.vault.getAbstractFileByPath(ch)).pov) : null, tags }; }""")
+        print('15j. pov from plot:', json.dumps(r, ensure_ascii=False))
+        assert r.get('filled') == 'Mara' and r['matched'] == 'Mara' and r['tags'] == ['+ Mara Vell', '📖 Mara', '📖 The Lantern'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

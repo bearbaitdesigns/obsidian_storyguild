@@ -742,5 +742,11 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .ds-pov-pick:hover { background: var(--background-modifier-hover); }
 .ds-pov-empty { color: var(--text-faint); font-size: .9em; }
 .ds-pov-pick:hover .ds-pov-empty { color: var(--text-accent); }
-.ds-povtags.is-cards { opacity: .85; font-style: italic; }
+.ds-pov.is-cards { opacity: .85; font-style: italic; }
 .ds-plan-povmark { font-size: .9em; opacity: .8; }
+
+.ds-plan-povtags { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.ds-plan-povtag { display: inline-flex; align-items: center; gap: 4px; font-size: .78em; padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--th, #888) 60%, transparent); background: color-mix(in srgb, var(--th, #888) 18%, transparent); white-space: nowrap; cursor: default; }
+.ds-plan-povtag i { width: 7px; height: 7px; border-radius: 50%; background: var(--th, #888); }
+.ds-plan-povtag.is-off { opacity: .55; border-style: dashed; background: transparent; cursor: pointer; }
+.ds-plan-povtag.is-off:hover { opacity: 1; }

@@ -184,6 +184,27 @@ pw = patch(pw, 'pw:scroll-keep', `    if (this.boardScroller) { this.boardScroll
     if (this.outlineScroller && keep.ot) this.outlineScroller.scrollTop = keep.ot;
     if (this.shelfList && keep.st) this.shelfList.scrollTop = keep.st;`);
 // Modes: Board and Outline; phones get a one-chapter-at-a-time board.
+// POV names (full names and aliases) from character sheets, offered when choosing a card's POV and in the POV list
+pw = patch(pw, 'pw:pov-sheet-options', `      n.povs.forEach(p => dd.addOption(p.id, p.name));
+      dd.addOption('__new', '＋ New POV character…');
+      dd.setValue(NV.pov(n, d.povId) ? d.povId : '');
+      dd.onChange(v => {
+        if (v !== '__new') { d.povId = v || null; return; }`, `      n.povs.forEach(p => dd.addOption(p.id, p.name));
+      const sgOpts = typeof HOST !== 'undefined' && HOST.povOptions ? HOST.povOptions(n) : [];
+      sgOpts.forEach(o => dd.addOption('__sg:' + o.name, o.label));
+      dd.addOption('__new', '＋ New POV character…');
+      dd.setValue(NV.pov(n, d.povId) ? d.povId : '');
+      dd.onChange(v => {
+        if (v.startsWith('__sg:')) { const pov = HOST.addPwPovByName(n, v.slice(5)); d.povId = pov ? pov.id : null; this.plugin.commit(); this.draw(); return; }
+        if (v !== '__new') { d.povId = v || null; return; }`);
+pw = patch(pw, 'pw:pov-list-from-sheet', `    c.createEl('button', { text: '＋ Add POV character', cls: 'pw-small-btn' }).onclick = () => {
+      n.povs.push({ id: uid(), name: 'New character', color: nextColor(n.povs.map(p => p.color)) });
+      this.hard();
+    };`, `    c.createEl('button', { text: '＋ Add POV character', cls: 'pw-small-btn' }).onclick = () => {
+      n.povs.push({ id: uid(), name: 'New character', color: nextColor(n.povs.map(p => p.color)) });
+      this.hard();
+    };
+    if (typeof HOST !== 'undefined' && HOST.pickPovName) c.createEl('button', { text: '📖 From a character or alias…', cls: 'pw-small-btn' }).onclick = () => HOST.pickPovName((name) => { HOST.addPwPovByName(n, name); this.hard(); });`);
 pw = patch(pw, 'pw:modes', `    if (this.ui.mode === 'outline') this.renderOutline(main, n);
     else this.renderBoard(main, n);
     if (this.ui.shelfCollapsed) this.renderShelfRail(body.createDiv('pw-shelf-rail'), n);

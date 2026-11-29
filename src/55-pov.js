@@ -52,7 +52,7 @@ function povColorFor(name) { const n = linkedNovel(activeProject()); const v = n
 function ensurePwPov(n, name) {
   if (!n || !name) return null; n.povs = n.povs || [];
   let v = n.povs.find((x) => lc(x.name) === lc(name));
-  if (!v) { v = { id: uid(), name, color: POV_COLORS[n.povs.length % POV_COLORS.length] }; n.povs.push(v); v._new = true; }
+  if (!v) { const used = n.povs.map((x) => lc(x.color)); v = { id: uid(), name, color: POV_COLORS.find((c) => !used.includes(lc(c))) || POV_COLORS[n.povs.length % POV_COLORS.length] }; n.povs.push(v); v._new = true; }
   return v.id;
 }
 /** add or remove one POV name (full name or alias) on a character; added names join the current book's Plot Weaver POVs */
@@ -87,13 +87,14 @@ async function applyChapterPov(p, chapterPath, name) {
 }
 /** carry existing POVs over: names in chapters' POV property and in Plot Weaver's POV lists mark matching characters */
 async function syncPovCharacters(opts = {}) {
-  if (!HOST.world) return { marked: [], unmatched: [] };
+  if (!HOST.world) { for (const p of DS().projects) await fillChapterPovsFromPlot(p); SG.refreshDraftsmithSoon(); return { marked: [], unmatched: [] }; }
   const names = new Map(); const add = (nm) => { const k = nm.toLowerCase(); if (!names.has(k)) names.set(k, nm); };
   for (const p of DS().projects) for (const c of listChapters(p)) for (const nm of povNamesOf(c.pov)) add(nm);
   for (const n of plotNovels()) for (const v of n.povs || []) if (v.name) add(v.name);
   for (const p of DS().projects) for (const t of (((p.plan || {}).v || {}).multipov || {}).threads || []) if (t.name) add(t.name);
   const marked = [], unmatched = [];
   for (const nm of names.values()) { const f = characterByName(nm); if (!f) { unmatched.push(nm); continue; } if (!isPovName(f, nm)) { await setPovName(f, nm, true, { quiet: true, noPlot: true }); const c = canonName(f, nm); marked.push(lc(c) === lc(f.basename) ? c : `${c} (${f.basename})`); } }
+  for (const p of DS().projects) await fillChapterPovsFromPlot(p);
   // pov: true from 1.14.0 becomes a list of names
   for (const f of allCharacters()) { const raw = fmOf(f)[POV_KEY]; if (raw === true || /^(true|yes|1)$/i.test(String(raw ?? ''))) await setFm(f, (fm) => { fm[POV_KEY] = [f.basename]; }); }
   // and the other way: POV names join the current book's Plot Weaver POVs
@@ -105,6 +106,18 @@ async function syncPovCharacters(opts = {}) {
   SG.refreshDraftsmithSoon();
   return { marked, unmatched };
 }
+/** chapters with no POV of their own take the POVs of their Plot Weaver cards (aliases included) */
+async function fillChapterPovsFromPlot(p) {
+  const n = linkedNovel(p); if (!n) return 0; const K = DSS().keys; const key = K.pov || 'pov'; let made = 0;
+  for (const c of listChapters(p)) {
+    if (isIdea(c) || !c.pwChapter || povNamesOf(c.pov).length) continue;
+    const names = [...new Set(cardsForChapter(p, c).map((x) => x.pov && x.pov.name).filter(Boolean))]; if (!names.length) continue;
+    await setFm(c.file, (fm) => { fm[key] = names.join(', '); }); made++;
+  }
+  return made;
+}
+let _fillT = 0;
+function fillChapterPovsSoon() { clearTimeout(_fillT); _fillT = setTimeout(() => { const p = activeProject(); if (p) fillChapterPovsFromPlot(p).catch(console.error); }, 900); }
 /** a chapter's POV property changed by hand: mark the characters it names */
 let _povSeen = new Map();
 function povFromChapter(f) {
@@ -114,18 +127,44 @@ function povFromChapter(f) {
 /** Plot Weaver gained a POV: mark the matching character */
 let _pwPovSig = null;
 function povFromPlot() {
+  fillChapterPovsSoon();
   if (!HOST.world) return; const names = plotNovels().flatMap((n) => (n.povs || []).map((v) => v.name)).filter(Boolean); const sig = names.join('|'); if (sig === _pwPovSig) return;
   const fresh = _pwPovSig === null; _pwPovSig = sig; if (fresh) return; // the first look only records what is there
   for (const nm of names) { const ch = characterByName(nm); if (ch && !isPovName(ch, nm)) setPovName(ch, nm, true, { quiet: true, noPlot: true }); }
 }
+const povLabel = (x) => (lc(x.name) === lc(x.file.basename) ? x.name : `${x.name} (${x.file.basename})`);
+/** every name a character goes by, to pick one: "The Cartographer — alias of Ilse" */
+class PovNamePick extends FuzzySuggestModal {
+  constructor(onPick) { super(SG.app); this.onPick = onPick; this.setPlaceholder('Choose a character or one of their aliases…'); }
+  getItems() { return allCharacters().flatMap((f) => charNames(f).map((name, i) => ({ name, file: f, alias: i > 0, pov: isPovName(f, name) }))); }
+  getItemText(x) { return (x.pov ? '📖 ' : '') + (x.alias ? `${x.name} — alias of ${x.file.basename}` : x.name); }
+  onChooseItem(x) { this.onPick(x.name); }
+}
+/** POV tags for a name: a full name shows its character's POV aliases; an alias shows itself. Colours from Plot Weaver. */
+function povTagsFor(name, p) {
+  const f = characterByName(name); if (!f) return [];
+  const own = canonName(f, name); const povs = povNamesOfChar(f);
+  const list = lc(own) === lc(f.basename) ? povs : povs.filter((x) => lc(x) === lc(own));
+  const n = linkedNovel(p || activeProject());
+  return list.map((nm) => ({ name: nm, color: n && ((n.povs || []).find((v) => lc(v.name) === lc(nm)) || {}).color, alias: lc(nm) !== lc(f.basename), of: f.basename }));
+}
+/** Plot Weaver: the POV names on character sheets not yet in this book's POV list */
+function povOptions(n) { const have = new Set((n.povs || []).map((v) => lc(v.name))); return allCharacters().flatMap((f) => charNames(f).map((name, i) => ({ name, label: `📖 ${name}${i ? ` (alias of ${f.basename})` : ''}`, pov: isPovName(f, name) }))).filter((x) => !have.has(lc(x.name))).sort((a, b) => (b.pov - a.pov)); }
+/** Plot Weaver: add a POV from a character sheet name; returns the POV */
+function addPwPovByName(n, name) { const id = ensurePwPov(n, name); for (const v of n.povs || []) delete v._new; const ch = characterByName(name); if (ch && !isPovName(ch, name)) setPovName(ch, name, true, { quiet: true, noPlot: true }); return (n.povs || []).find((v) => v.id === id); }
 /** Draftsmith: the POV menu on a chapter */
 function chapterPovMenu(e, p, c) {
   const m = new Menu(); const cur = povNamesOf(c.pov); const ents = povEntries();
   m.addItem((it) => it.setTitle('POV characters').setIcon('book-open').setDisabled(true));
   if (!ents.length) m.addItem((it) => it.setTitle('None yet: mark them on their character sheets').setDisabled(true));
-  for (const x of ents) m.addItem((it) => it.setTitle(lc(x.name) === lc(x.file.basename) ? x.name : `${x.name} (${x.file.basename})`).setChecked(cur.some((y) => lc(y) === lc(x.name))).onClick(() => applyChapterPov(p, c.file.path, x.name)));
+  for (const x of ents) m.addItem((it) => it.setTitle(povLabel(x)).setChecked(cur.some((y) => lc(y) === lc(x.name))).onClick(() => applyChapterPov(p, c.file.path, x.name)));
   m.addSeparator();
-  m.addItem((it) => it.setTitle('Someone else…').setIcon('user-plus').onClick(() => new FormModal('Chapter POV', [{ key: 'pov', label: 'POV character or alias', value: c.pov || '', list: allCharacterNames() }], 'Set', async (v) => { await applyChapterPov(p, c.file.path, String(v.pov || '').trim()); }).open()));
+  // characters with aliases not yet ticked: offer each name
+  const more = allCharacters().filter((f) => charNames(f).length > 1).flatMap((f) => charNames(f).filter((nm) => !isPovName(f, nm)).map((name) => ({ name, file: f })));
+  if (more.length && more.length <= 12) { m.addSeparator(); m.addItem((it) => it.setTitle('Aliases').setIcon('tags').setDisabled(true)); for (const x of more) m.addItem((it) => it.setTitle(povLabel(x)).onClick(() => applyChapterPov(p, c.file.path, x.name))); }
+  m.addSeparator();
+  m.addItem((it) => it.setTitle('Character or alias…').setIcon('user-plus').onClick(() => new PovNamePick((name) => applyChapterPov(p, c.file.path, name)).open()));
+  m.addItem((it) => it.setTitle('Type a name…').setIcon('pencil').onClick(() => new FormModal('Chapter POV', [{ key: 'pov', label: 'POV', value: c.pov || '', list: allCharacterNames() }], 'Set', async (v) => { await applyChapterPov(p, c.file.path, String(v.pov || '').trim()); }).open()));
   if (cur.length) m.addItem((it) => it.setTitle('No POV').setIcon('x').onClick(() => applyChapterPov(p, c.file.path, '')));
   m.showAtMouseEvent(e);
 }

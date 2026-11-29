@@ -59,6 +59,9 @@ wk = patch(wk, 'wk:hero-corner', `h('small', {}, 'of goal'))), h('div', { class:
 wk = patch(wk, 'wk:hero-books', `pencilToggle(), changeBanner, renameTab);`, `pencilToggle(), changeBanner, renameTab, HOST.booksButton());`);
 // Gods and demons (individuals) get their own sheet templates, grouped with Characters
 // under Story. Existing characters with role Deity / Demon keep working everywhere.
+// POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
+wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
+  `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);
 wk = patch(wk, 'wk:type-order', `const TYPE_ORDER = ['character', ...GEO, ...CROSS, ...DIVINE, 'item'];`, `const TYPE_ORDER = ['character', 'god', 'fiend', ...GEO, ...CROSS, ...DIVINE, 'item'];`);
 wk = patch(wk, 'wk:god-fiend-types', `  planet: { label: 'Planet', plural: 'Planets',`, `  god: { label: 'God', plural: 'Gods', icon: '☀️', typeValue: 'god', folder: 'Story/Gods', nested: 'Story/Gods', template: '',
     text: [{ key: 'alias', label: 'Also called' }, { key: 'domains', label: 'Domains', tile: true }, { key: 'symbol', label: 'Holy symbol', tile: true }],

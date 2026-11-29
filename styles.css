@@ -740,6 +740,12 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .ds-plan-pct-in .ds-plan-in { width: 64px !important; flex: none !important; min-width: 0 !important; }
 .ds-plan-autotag { font-size: .7em; text-transform: uppercase; letter-spacing: .05em; color: var(--interactive-accent); border: 1px solid var(--interactive-accent); border-radius: 4px; padding: 0 4px; }
 .ds-plan-auto { font-size: .85em; color: var(--interactive-accent); margin: 4px 0 8px; }
+.ds-pov-pick { all: unset; cursor: pointer; display: inline-flex; align-items: center; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; }
+.ds-pov-pick:hover { background: var(--background-modifier-hover); }
+.ds-pov-empty { color: var(--text-faint); font-size: .9em; }
+.ds-pov-pick:hover .ds-pov-empty { color: var(--text-accent); }
+.ds-povtags.is-cards { opacity: .85; font-style: italic; }
+.ds-plan-povmark { font-size: .9em; opacity: .8; }
 
 /* ---- Worldkeeper ---- */
 /* ==========================================================================
@@ -3371,3 +3377,9 @@ body.wk-white-links a.internal-link:not(.is-unresolved), body.wk-white-links .cm
 .wk .gl-pad.is-free { cursor: crosshair; }
 .wk .gl-pad-modes { flex-wrap: wrap; }
 .sg-phone .wk .gl-editor > svg.gl-pad { width: 100%; max-width: 300px; height: auto; }
+
+/* POV character toggle on character sheets */
+.wk .cs-pov-toggle { padding: 3px 11px; border-radius: 999px; font-size: 0.7em; font-weight: 700; height: auto; box-shadow: none; cursor: pointer;
+  background: transparent; color: var(--text-muted); border: 1px dashed var(--background-modifier-border); opacity: .75; }
+.wk .cs-pov-toggle:hover { opacity: 1; }
+.wk .cs-pov-toggle.is-on { background: color-mix(in srgb, var(--interactive-accent) 22%, transparent); color: var(--text-normal); border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, transparent); opacity: 1; }

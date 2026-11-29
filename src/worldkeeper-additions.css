@@ -372,3 +372,9 @@
 .wk .gl-pad.is-free { cursor: crosshair; }
 .wk .gl-pad-modes { flex-wrap: wrap; }
 .sg-phone .wk .gl-editor > svg.gl-pad { width: 100%; max-width: 300px; height: auto; }
+
+/* POV character toggle on character sheets */
+.wk .cs-pov-toggle { padding: 3px 11px; border-radius: 999px; font-size: 0.7em; font-weight: 700; height: auto; box-shadow: none; cursor: pointer;
+  background: transparent; color: var(--text-muted); border: 1px dashed var(--background-modifier-border); opacity: .75; }
+.wk .cs-pov-toggle:hover { opacity: 1; }
+.wk .cs-pov-toggle.is-on { background: color-mix(in srgb, var(--interactive-accent) 22%, transparent); color: var(--text-normal); border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, transparent); opacity: 1; }

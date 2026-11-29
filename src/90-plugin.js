@@ -3,7 +3,7 @@
    ===================================================================== */
 class StoryguildPlugin extends Plugin {
   async onload() {
-    SG = this; HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
+    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);
@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal };
+    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     installWordwrightDraftsmith(this);
@@ -49,11 +49,12 @@ class StoryguildPlugin extends Plugin {
         HOST.world.refreshSoon(200); notice(`Converted ${list.length} note${list.length === 1 ? '' : 's'}.`);
       }).open();
     });
+    cmd('sync-pov', 'Sync POV characters (chapters, Plot Weaver, character sheets)', () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } syncPovCharacters(); });
     cmd('import-old', 'Import from Worldkeeper / Plot Weaver…', async () => { const f = await detectOld(); if (!f.world && !f.plot) notice('Worldkeeper and Plot Weaver were not found in this vault.'); else new MigrationModal(f, true).open(); });
     this.addSettingTab(new StoryguildSettingTab(this));
 
     this.registerEvent(this.app.vault.on('modify', (f) => { if (!isChapterFile(f)) return; clearTimeout(this._timers[f.path]); this._timers[f.path] = setTimeout(() => recount(f), 1500); }));
-    this.registerEvent(this.app.metadataCache.on('changed', (f) => { if (isChapterFile(f)) this.refreshDraftsmithSoon(); }));
+    this.registerEvent(this.app.metadataCache.on('changed', (f) => { if (isChapterFile(f)) { this.refreshDraftsmithSoon(); try { povFromChapter(f); } catch (e) { console.error(e); } } }));
     this.registerEvent(this.app.vault.on('create', (f) => { if (isChapterFile(f)) this.refreshDraftsmithSoon(); }));
     this.registerEvent(this.app.vault.on('delete', (f) => { if (f instanceof TFile && this.wordCache.delete(f.path)) this.refreshDraftsmithSoon(); }));
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.onRename(f, old)));
@@ -68,6 +69,8 @@ class StoryguildPlugin extends Plugin {
     const anyOld = Object.values(found).some(Boolean);
     if (this.data.migration.state === 'new' && !anyOld) { this.data.migration = { state: 'done', mode: 'none', at: new Date().toISOString() }; this.saveSoon(); }
     await this.loadSections();
+    // carry existing POVs (chapters, Plot Weaver) over to POV characters, once
+    if (!this.data.povSynced && HOST.world) setTimeout(async () => { try { await syncPovCharacters({ quiet: true }); this.data.povSynced = true; this.saveSoon(); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
     if (this.data.migration.state === 'new' && anyOld) new MigrationModal(found, false).open();
     else this.pausedNotice();
   }

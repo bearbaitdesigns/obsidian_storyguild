@@ -102,7 +102,7 @@ function renderManuscript(view, p, body) {
       el('td', {}, el('a', { class: 'ds-link', onclick: () => openFile(c.file) }, c.title)),
       el('td', {}, kind),
       el('td', {}, pill('D' + c.draft, 'is-draft'), el('a', { class: 'ds-mini', title: 'Save this version and start the next chapter draft', onclick: async () => { await bumpChapterDraft(p, c); } }, '+')),
-      el('td', {}, st), el('td', { class: 'ds-r', title: isIdea(c) ? 'Ideas don’t count toward the manuscript’s words' : null }, c.words == null ? '—' : isIdea(c) ? `(${fmtN(c.words)})` : fmtN(c.words)), el('td', { class: 'ds-povcell' }, povCell(c, cards)),
+      el('td', {}, st), el('td', { class: 'ds-r', title: isIdea(c) ? 'Ideas don’t count toward the manuscript’s words' : null }, c.words == null ? '—' : isIdea(c) ? `(${fmtN(c.words)})` : fmtN(c.words)), el('td', { class: 'ds-povcell' }, povCell(c, cards, p)),
       el('td', {}, isIdea(c) ? hint('idea · not linked') : cards.length ? cards.slice(0, 4).map((x) => el('span', { class: 'ds-pw', title: `${x.plotline ? x.plotline.name + ': ' : ''}${x.b.title}${x.pov ? ' · POV ' + x.pov.name : ''} — open on the board`, onclick: () => HOST.plot.openBoard(novel.id, x.b.id) }, el('i', { style: { background: (x.plotline && x.plotline.color) || '#888' } }), x.b.title.length > 28 ? x.b.title.slice(0, 27) + '…' : x.b.title)) : c.pwChapter ? hint('no cards') : el('a', { class: 'ds-mini', onclick: () => linkChapterToPlot(p, c) }, novel ? 'link…' : '—')),
       el('td', {}, el('a', { class: 'ds-mini', title: 'Open', onclick: () => openFile(c.file) }, '↗')));
     tr.addEventListener('dragstart', (e) => { dragFrom = i; tr.addClass('is-dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) { /* */ } });
@@ -126,21 +126,26 @@ function draftHistoryModal(p) {
     hint(`Snapshots of earlier drafts are in ${projectSub(p, 'snapshotFolder')}/.`));
   m.open();
 }
-/** POV: the note's own pov property if set; otherwise the POV tags of its Plot Weaver cards. */
-function povCell(c, cards) {
+/** POV: the note's own pov property if set; otherwise the POV tags of its Plot Weaver cards. Click to choose from POV characters. */
+function povCell(c, cards, p) {
   const seen = new Map(); for (const x of cards) if (x.pov && !seen.has(x.pov.id)) seen.set(x.pov.id, x.pov);
   const tags = [...seen.values()];
-  if (c.pov) return el('span', { title: tags.length ? `From the note’s “${DSS().keys.pov}” property · Plot Weaver: ${tags.map((t) => t.name).join(', ')}` : `From the note’s “${DSS().keys.pov}” property` }, c.pov);
-  if (!tags.length) return '—';
-  return el('span', { class: 'ds-povtags', title: 'POV tags from this chapter’s Plot Weaver cards' }, tags.map((t) => el('span', { class: 'ds-pov' }, el('i', { style: { background: t.color || '#888' } }), t.name)));
+  let inner;
+  if (c.pov) { const names = povNamesOf(c.pov); inner = el('span', { class: 'ds-povtags' }, names.map((nm) => { const col = (tags.find((t) => String(t.name).toLowerCase() === nm.toLowerCase()) || {}).color || povColorFor(nm); return el('span', { class: 'ds-pov' }, col ? el('i', { style: { background: col } }) : null, nm); })); }
+  else if (tags.length) inner = el('span', { class: 'ds-povtags is-cards' }, tags.map((t) => el('span', { class: 'ds-pov' }, el('i', { style: { background: t.color || '#888' } }), t.name)));
+  else inner = el('span', { class: 'ds-pov-empty' }, isIdea(c) ? '—' : '+ POV');
+  if (!p || isIdea(c)) return inner;
+  const title = (c.pov ? `From the note’s “${DSS().keys.pov}” property` : tags.length ? 'From this chapter’s Plot Weaver cards' : 'No POV yet') + ' · click to choose a POV character';
+  return el('button', { class: 'ds-pov-pick', title, onclick: (e) => { e.stopPropagation(); chapterPovMenu(e, p, c); } }, inner);
 }
 function newChapterModal(p, preset = 'chapter') {
   new FormModal(preset === 'idea' ? 'New idea' : 'New chapter', [
     { key: 'title', label: 'Title', required: true },
     { key: 'kind', label: 'Type', type: 'select', options: DS_KINDS.map((k) => [k, KIND_LABEL[k]]), value: preset, desc: 'An Idea isn’t numbered or linked to Plot Weaver and doesn’t count toward words. Put it anywhere; turn it into a chapter later.' },
-    { key: 'pov', label: 'POV (optional)' },
+    { key: 'pov', label: 'POV (optional)', list: [...new Set([...povCharacterNames(), ...allCharacters().map((f) => f.basename)])], placeholder: povCharacterNames().length ? 'e.g. ' + povCharacterNames().slice(0, 2).join(', ') : '', showIf: (i) => i.kind.value !== 'idea' },
   ], 'Create', async (v) => {
     const f = await createChapter(p, v.title.trim(), { pov: v.pov, kind: v.kind });
+    if (String(v.pov || '').trim() && v.kind !== 'idea') setTimeout(() => applyChapterPov(p, f.path, String(v.pov).trim()).catch(console.error), 300);
     // prologues go first; everything else goes last
     if (v.kind === 'prologue') { await new Promise((r) => setTimeout(r, 150)); const chs = listChapters(p); const me = chs.find((c) => c.file.path === f.path); if (me) await reorderChapters(p, [me, ...chs.filter((c) => c !== me)]); }
     openFile(f);

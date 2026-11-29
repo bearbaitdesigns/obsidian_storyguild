@@ -100,7 +100,7 @@ function planChapterSelect(p, obj, view) {
   s.addEventListener('change', () => { obj.ch = s.value; SG.saveSoon(); view.render(); }); return s;
 }
 function planCharacters() { try { return HOST.world ? WorldkeeperModule.storyguild.S.notesOf('character') : []; } catch (e) { return []; } }
-function planCharList(p) { const names = new Set([...(p ? ((planOf(p).v.multipov || {}).threads || []).map((t) => t.name).filter(Boolean) : []), ...planCharacters().map((f) => f.basename)]); return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }))); }
+function planCharList(p) { const names = new Set([...povCharacterNames(), ...(p ? ((planOf(p).v.multipov || {}).threads || []).map((t) => t.name).filter(Boolean) : []), ...planCharacters().map((f) => f.basename)]); return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }))); }
 function planOpenChar(name) { const f = planCharacters().find((x) => x.basename === name); if (f) openFile(f); else notice(`No Worldkeeper character called “${name}”.`); }
 const planTarget = (p, pct) => (p.targetWords ? `~${fmtN(Math.round((p.targetWords * pct) / 100 / 100) * 100)} words` : '');
 
@@ -303,11 +303,14 @@ function planMultiPov(view, p, body) {
   put(body, card('Shape', el('div', { class: 'ds-plan-genres' }, MPOV_SHAPES.map(([k, l, d]) => el('button', { class: (v.shape || 'braided') === k ? 'is-on' : '', onclick: () => { v.shape = k; SG.saveSoon(); view.render(); } }, el('b', {}, l), el('small', {}, d)))),
     planField('Why several viewpoints?', planTA(v, 'why', 'What does each voice show that the others can’t?', 2))));
   // threads
-  put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, 'POV threads'), btn('+ Thread', () => { T.push({ id: uid() }); SG.saveSoon(); view.render(); }, 'ds-sm')),
-    el('p', { class: 'ds-hint' }, 'One thread per viewpoint character. Each needs its own goal and arc, or readers will skim their chapters to get back to the others.'),
+  const povChars = povCharacterNames(); const missing = povChars.filter((nm) => !names.some((t) => t.toLowerCase() === nm.toLowerCase()));
+  put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, 'POV threads'),
+      missing.length ? btn(`📖 Add POV characters (${missing.length})`, () => { for (const nm of missing) T.push({ id: uid(), name: nm }); SG.saveSoon(); view.render(); }, 'ds-sm', 'A thread for each character marked as a POV character on their sheet: ' + missing.join(', ')) : null,
+      btn('+ Thread', () => { T.push({ id: uid() }); SG.saveSoon(); view.render(); }, 'ds-sm')),
+    el('p', { class: 'ds-hint' }, 'One thread per viewpoint character. Each needs its own goal and arc, or readers will skim their chapters to get back to the others. ' + (HOST.world ? 'Naming a character here marks them as a POV character on their sheet, in the Manuscript’s POV menus and in Plot Weaver.' : '')),
     T.length ? T.map((t, i) => el('div', { class: 'ds-plan-thread', style: { '--th': color(t.name) } },
-      el('div', { class: 'ds-row' }, el('span', { class: 'ds-plan-swatch' }), planInput(t, 'name', 'POV character', 'ds-plan-chars'), planInput(t, 'role', 'Role (hero, rival, witness…)'), el('span', { class: 'ds-grow' }),
-        t.name ? btn('Open sheet', () => planOpenChar(t.name), 'ds-sm') : null, btn('✕', () => new ConfirmModal(`Remove ${t.name || 'this thread'}?`, 'Sections planned for it keep their text.', 'Remove', () => { T.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')),
+      el('div', { class: 'ds-row' }, el('span', { class: 'ds-plan-swatch' }), planPovInput(t, view), planInput(t, 'role', 'Role (hero, rival, witness…)'), el('span', { class: 'ds-grow' }),
+        t.name && characterByName(t.name) ? el('span', { class: 'ds-plan-povmark', title: 'Marked as a POV character on their sheet' }, '📖') : null, t.name ? btn('Open sheet', () => planOpenChar(t.name), 'ds-sm') : null, btn('✕', () => new ConfirmModal(`Remove ${t.name || 'this thread'}?`, 'Sections planned for it keep their text.', 'Remove', () => { T.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')),
       el('div', { class: 'ds-plan-cols' }, [['goal', 'Goal', 'What they want in this book'], ['arc', 'Arc', 'Who they are at the start → at the end'], ['stakes', 'Stakes', 'What they stand to lose'], ['voice', 'Voice', 'How their chapters sound different']].map(([k, l, ph]) => planField(l, planTA(t, k, ph, 2)))))) : el('p', { class: 'ds-hint' }, 'No threads yet.')));
   // convergence points
   put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, (v.shape || 'braided') === 'braided' ? 'Crossings' : 'Convergence points'), btn('+ Point', () => { v.meets.push({ id: uid(), who: [] }); SG.saveSoon(); view.render(); }, 'ds-sm')),
@@ -327,13 +330,25 @@ function planMultiPov(view, p, body) {
     el('p', { class: 'ds-hint' }, 'The order the viewpoints take turns. Strict rotation is easy to follow; breaking it is a signal, so do it on purpose. ' + (fromCh.length ? 'Sections without a chapter take the next chapter with the same POV from the Manuscript tab; pick “— chapter —” on a section to stop that.' : 'Set a POV on your chapters in the Manuscript tab and sections will pick up their chapters by themselves.')),
     auto ? el('p', { class: 'ds-plan-auto' }, `🔗 ${auto} section${auto === 1 ? '' : 's'} matched to chapters by POV.`) : null,
     planBraid(p, v, names, color),
-    el('div', { class: 'ds-plan-seq' }, v.seq.map((x, i) => { const sel = el('select', { class: 'dropdown' }, el('option', { value: '' }, '— POV —'), names.map((nm) => el('option', { selected: x.pov === nm }, nm))); sel.addEventListener('change', () => { x.pov = sel.value; SG.saveSoon(); view.render(); });
-      const chSel = planChapterSelect(p, x, view); chSel.addEventListener('change', () => { if (!chSel.value) x.chOff = true; else { delete x.chOff; x.chAuto = false; } }, true);
+    el('div', { class: 'ds-plan-seq' }, v.seq.map((x, i) => { const sel = el('select', { class: 'dropdown' }, el('option', { value: '' }, '— POV —'), names.map((nm) => el('option', { selected: x.pov === nm }, nm))); sel.addEventListener('change', () => { x.pov = sel.value; if (x.ch && !x.chAuto) planPushPov(p, x); else if (x.chAuto) { x.ch = ''; x.chAuto = false; } SG.saveSoon(); view.render(); });
+      const chSel = planChapterSelect(p, x, view); chSel.addEventListener('change', () => { if (!chSel.value) x.chOff = true; else { delete x.chOff; x.chAuto = false; x.ch = chSel.value; planPushPov(p, x); } }, true);
       const chTitle = x.ch ? (planChapters(p).find((c) => c.file.path === x.ch) || {}).title : '';
       return el('div', { class: 'ds-plan-seqrow' + (x.chAuto ? ' is-auto' : ''), style: { '--th': color(x.pov) } }, el('span', { class: 'ds-plan-seqno' }, String(i + 1)), sel, planInput(x, 'text', chTitle ? `${chTitle}…` : 'What happens'), chSel, x.chAuto && x.ch ? el('span', { class: 'ds-plan-autotag', title: 'Matched by the chapter’s POV in the Manuscript tab' }, 'auto') : null,
         el('span', { class: 'ds-nowrap' }, btn('↑', () => move(i, -1), 'clickable-icon ds-sm'), btn('↓', () => move(i, 1), 'clickable-icon ds-sm'), btn('✕', () => { v.seq.splice(i, 1); SG.saveSoon(); view.render(); }, 'clickable-icon ds-sm'))); }))));
   // balance, from the plan and from the manuscript's POV property
   put(body, planPovBalance(p, v, names, color));
+}
+/** a thread's POV character field: naming a character marks them as a POV character */
+function planPovInput(t, view) {
+  const i = planInput(t, 'name', 'POV character', 'ds-plan-chars');
+  i.addEventListener('change', () => { const nm = i.value.trim(); if (nm && characterByName(nm)) setCharacterPov(nm, true, { quiet: true }).then(() => view.render()); else view.render(); });
+  return i;
+}
+/** a braid section set to a chapter by hand: the chapter takes the section's POV (in its note and its Plot Weaver cards) */
+function planPushPov(p, x) {
+  if (!x.ch || !x.pov) return; const c = planChapters(p).find((c2) => c2.file.path === x.ch); if (!c) return;
+  if (planPovNames(c.pov).some((nm) => nm.toLowerCase() === x.pov.toLowerCase())) return;
+  applyChapterPov(p, x.ch, x.pov).then(() => notice(`“${c.title}” now has ${x.pov} as its POV.`)).catch(console.error);
 }
 /** the POV property of a chapter, as names: "[[Mara]], Teodor" → ['Mara', 'Teodor'] */
 const planPovNames = (x) => (Array.isArray(x) ? x : String(x || '').split(/\s*[,;&]\s*|\s+and\s+/)).map((y) => String(y).replace(/^\[\[|\]\]$/g, '').replace(/\|.*$/, '').trim()).filter(Boolean);

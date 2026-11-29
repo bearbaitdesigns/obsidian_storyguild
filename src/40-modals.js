@@ -24,6 +24,7 @@ class FormModal extends Modal {
       else if (f.type === 'select') i = el('select', { class: 'dropdown' }, (f.options || []).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return el('option', { value: v, selected: String(v) === String(f.value) }, l); }));
       else if (f.type === 'checkbox') i = el('input', { type: 'checkbox', checked: !!f.value });
       else i = el('input', { type: f.type || 'text', value: f.value ?? '', placeholder: f.placeholder || '' });
+      if (f.list && f.list.length) { const id = 'ds-dl-' + uid(); i.setAttribute('list', id); put(c, el('datalist', { id }, f.list.map((o) => el('option', { value: o })))); }
       inputs[f.key] = i;
       const wrap = el('div', { class: 'ds-field' + (f.type === 'checkbox' ? ' is-check' : '') }, f.type === 'checkbox' ? el('label', {}, i, ' ', f.label) : [el('label', {}, f.label), i], f.desc ? el('div', { class: 'ds-hint' }, f.desc) : null);
       if (f.showIf) { const upd = () => { wrap.style.display = f.showIf(inputs) ? '' : 'none'; }; setTimeout(() => { upd(); Object.values(inputs).forEach((x) => x.addEventListener('change', upd)); }); }

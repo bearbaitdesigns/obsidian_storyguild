@@ -584,6 +584,30 @@ async def main():
           return { on, logline: p.logline, beats, rows, cozy: picks.includes('Cozy Fantasy'), seq, braid, povCard }; }""")
         print('15h. plan:', json.dumps(r))
         assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2 and not r['cozy'] and r['seq'] == 'Ilse,Voss,Ilse,Voss,Ilse,Voss' and r['braid'] == 6 and not r['povCard'], r
+        # 15i. POV characters: carried over from Plot Weaver and Plan threads, toggled on the sheet, chosen in the Manuscript, pushed to Plot Weaver
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (path) => (app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(path)) || {}).frontmatter || {};
+          await app.vault.create('Story/Characters/Teodor.md', '---\\ntype: character\\n---\\n'); await app.vault.create('Story/Characters/Ilse.md', '---\\ntype: character\\n---\\n'); await W(300);
+          const sync = await SGP.api.syncPovCharacters({ quiet: true }); await W(300);
+          const afterSync = SGP.api.povCharacters().sort();
+          const tg = SGP.sections.world ? null : null; const mara = app.vault.getAbstractFileByPath('Story/Characters/Mara Vell.md');
+          const btn = HOST_povToggle(mara, fmOf(mara.path)); const label0 = btn.textContent; btn.click(); await W(400);
+          const marked = fmOf(mara.path).pov === true;
+          const p = SGP.data.manuscript.projects[0]; const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view; v.setTab('manuscript'); await W(300);
+          const pick = document.querySelector('.ds-pov-pick'); const ch = p && v ? null : null; pick.click(); await W(100);
+          const titles = window.__lastMenu.items.map(i => i.title); window.__lastMenu.items.find(i => i.title === 'Mara Vell').cb(); await W(500);
+          const chs = [...app.vault.getMarkdownFiles()].filter(f => fmOf(f.path).pov === 'Mara Vell').map(f => f.basename);
+          const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId); const pwPovs = (n.povs || []).map(x => x.name);
+          v.setTab('plan'); p.plan.tab = 'multipov'; v.render(); await W(300); const addBtn = [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Add POV characters'));
+          const addTxt = addBtn ? addBtn.textContent : ''; if (addBtn) addBtn.click(); await W(300);
+          const threads = p.plan.v.multipov.threads.map(t => t.name);
+          const ta = document.querySelector('.ds-plan-ta'); const h0 = ta.offsetHeight; ta.value = 'one\\ntwo\\nthree\\nfour\\nfive\\nsix'; ta.dispatchEvent(new Event('input', { bubbles: true })); const grew = ta.offsetHeight > h0;
+          v.render(); await W(200); const ta2 = document.querySelector('.ds-plan-ta'); const grewAfterRedraw = ta2.offsetHeight > h0;
+          const sec = p.plan.v.multipov; sec.seq = [{ id: 'q1', pov: 'Teodor' }]; v.render(); await W(200);
+          const chSel = document.querySelector('.ds-plan-seqrow .ds-plan-ch'); const target = [...chSel.options].map(o => o.value).filter(Boolean).find(x => fmOf(x).pov !== 'Teodor'); chSel.value = target; chSel.dispatchEvent(new Event('change')); await W(700);
+          const pushed = fmOf(target).pov;
+          return { grew, grewAfterRedraw, pushed, unmatched: sync.unmatched, afterSync, label0, marked, titles: titles.slice(0, 5), chs: chs.length, pwPovs, addTxt, threads }; }""".replace('HOST_povToggle', 'SGP.povToggleForTest'))
+        print('15i. pov:', json.dumps(r, ensure_ascii=False))
+        assert sorted(r['unmatched']) == ['Mara', 'Voss'] and r['afterSync'] == ['Ilse', 'Teodor'] and r['label0'] == '📖 Mark as POV' and r['marked'] and 'Mara Vell' in r['titles'] and r['chs'] == 1 and 'Mara Vell' in r['pwPovs'] and 'Add POV characters (2)' in r['addTxt'] and r['threads'] == ['Ilse', 'Voss', 'Mara Vell', 'Teodor'] and r['grew'] and r['grewAfterRedraw'] and r['pushed'] == 'Teodor', r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

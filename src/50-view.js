@@ -1,7 +1,7 @@
 /* =====================================================================
    Draftsmith view: header + tabs
    ===================================================================== */
-const DS_TABS = [['manuscript', 'Manuscript', 'book-open'], ['details', 'Book details', 'id-card'], ['readers', 'Readers', 'users'], ['checklist', 'Publishing checklist', 'list-checks'], ['stats', 'Stats', 'bar-chart'], ['compile', 'Publish', 'file-output']];
+const DS_TABS = [['manuscript', 'Manuscript', 'book-open'], ['plan', 'Plan', 'map'], ['details', 'Book details', 'id-card'], ['readers', 'Readers', 'users'], ['checklist', 'Publishing checklist', 'list-checks'], ['stats', 'Stats', 'bar-chart'], ['compile', 'Publish', 'file-output']];
 const btn = (label, onclick, cls = '', title = '') => el('button', { class: cls, onclick, title: title || null }, label);
 const pill = (text, cls = '', style) => el('span', { class: 'ds-pill ' + cls, style }, text);
 const hint = (t) => el('div', { class: 'ds-hint' }, t);
@@ -45,7 +45,7 @@ class DraftsmithView extends ItemView {
     put(root, el('div', { class: 'ds-tabs' }, DS_TABS.map(([k, l]) => el('button', { class: ui.tab === k ? 'is-on' : '', onclick: () => this.setTab(k) }, l))));
     const body = el('div', { class: 'ds-body' }); put(root, body);
     try {
-      ({ manuscript: renderManuscript, details: renderDetails, readers: renderReaders, checklist: renderChecklist, stats: renderStats, compile: renderCompile })[ui.tab](this, p, body);
+      ({ manuscript: renderManuscript, plan: renderPlan, details: renderDetails, readers: renderReaders, checklist: renderChecklist, stats: renderStats, compile: renderCompile })[ui.tab](this, p, body);
     } catch (e) { console.error(e); put(body, el('p', { class: 'ds-warn' }, 'Something went wrong drawing this tab: ' + e.message)); }
     if (phone) { labelTables(body); if (ui.tab === 'details') foldCards(this, body, 'details'); const on = root.querySelector('.ds-tabs .is-on'); if (on && on.parentElement) on.parentElement.scrollLeft = Math.max(0, on.offsetLeft - 12); }
     root.scrollTop = scroll;

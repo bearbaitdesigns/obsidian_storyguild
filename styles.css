@@ -606,6 +606,83 @@ body.sg-phone { --sg-sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0p
 .ds-glyph-cell { display: flex; flex-direction: column; align-items: center; height: auto; padding: 6px 2px; gap: 2px; font-size: .8em; }
 .ds-glyph-cell svg { color: var(--text-normal); }
 
+/* ================= Plan tab ================= */
+.ds-plan-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.ds-plan-nav button { height: auto; padding: 5px 12px; border-radius: 999px; font-size: .9em; }
+.ds-plan-nav button.is-on { background: var(--interactive-accent); color: var(--text-on-accent); }
+.ds-plan-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
+.ds-plan-head h2 { margin: 0 0 2px; }
+.ds-plan-head p { margin: 6px 0 0; color: var(--text-muted); }
+.ds-plan-icon { font-size: 1.6em; line-height: 1; }
+.ds-plan-head .ds-plan-icon { font-size: 2.2em; }
+.ds-plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ds-plan-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; height: auto; padding: 12px 14px; text-align: left; white-space: normal; border: 1px solid var(--background-modifier-border); background: var(--background-primary); box-shadow: none; border-radius: 10px; cursor: pointer; }
+.ds-plan-pick span { font-size: .85em; color: var(--text-muted); line-height: 1.35; }
+.ds-plan-pick small { color: var(--text-faint); font-size: .78em; }
+.ds-plan-pick-h { display: flex; align-items: center; gap: 8px; width: 100%; }
+.ds-plan-pick-h .ds-plan-icon { font-size: 1.3em; color: inherit; }
+.ds-plan-pick-h b { flex: 1; }
+.ds-plan-check { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--background-modifier-border); font-size: .9em !important; }
+.ds-plan-pick.is-on { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent) inset; }
+.ds-plan-pick.is-on .ds-plan-check { background: var(--interactive-accent); color: var(--text-on-accent) !important; border-color: var(--interactive-accent); }
+.ds-plan-meta { color: var(--interactive-accent) !important; }
+.ds-plan-ta, .ds-plan-in { width: 100%; }
+.ds-plan-ta { resize: vertical; min-height: 2.4em; font-family: var(--font-text); }
+.ds-plan-field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+.ds-plan-field > label { font-size: .8em; font-weight: 600; color: var(--text-muted); }
+.ds-plan-beat { padding: 10px 0; border-top: 1px solid var(--background-modifier-border); }
+.ds-plan-beat:first-of-type { border-top: 0; }
+.ds-plan-beat-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 2px; }
+.ds-plan-pct { font-family: var(--font-monospace); font-size: .8em; color: var(--text-on-accent); background: var(--interactive-accent); border-radius: 6px; padding: 1px 6px; min-width: 52px; text-align: center; }
+.ds-plan-beat:not(.is-filled) .ds-plan-pct { background: var(--background-modifier-border); color: var(--text-muted); }
+.ds-plan-ch { max-width: 220px; }
+.ds-plan-off { font-family: var(--font-monospace); font-size: .8em; color: var(--text-success, #3a3); }
+.ds-plan-off.is-far { color: var(--text-error); }
+.ds-plan-genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; margin: 6px 0 10px; }
+.ds-plan-genres button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 8px 10px; text-align: left; white-space: normal; box-shadow: none; border: 1px solid var(--background-modifier-border); background: var(--background-primary); }
+.ds-plan-genres button small { color: var(--text-muted); font-size: .78em; }
+.ds-plan-genres button.is-on { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent) inset; }
+/* the timeline */
+.ds-plan-tl { position: relative; padding: 4px 0 22px; }
+.ds-plan-tl-row { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 10px; min-height: 28px; }
+.ds-plan-tl-name { font-size: .82em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-plan-tl-track { position: relative; height: 22px; border-bottom: 1px dashed var(--background-modifier-border); }
+.ds-plan-span { position: absolute; top: 8px; height: 6px; border-radius: 3px; background: var(--background-modifier-border); }
+.ds-plan-span.is-filled { background: color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
+.ds-plan-dot { position: absolute; top: 5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--interactive-accent); background: var(--background-primary); cursor: help; z-index: 1; }
+.ds-plan-dot.is-filled { background: var(--interactive-accent); }
+.ds-plan-drift { position: absolute; top: 17px; height: 3px; background: var(--text-success, #3a3); border-radius: 2px; }
+.ds-plan-drift.is-far { background: var(--text-error); }
+.ds-plan-tl-row.is-ch .ds-plan-tl-track { border-bottom: 0; }
+.ds-plan-chmark { position: absolute; top: 2px; transform: translateX(-50%); font-size: .7em; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 4px; padding: 0 3px; cursor: help; }
+.ds-plan-tl-scale { position: relative; margin-left: 200px; height: 14px; font-size: .7em; color: var(--text-faint); }
+.ds-plan-tl-scale span { position: absolute; transform: translateX(-50%); }
+.ds-plan-brief { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.ds-plan-brief small, .ds-plan-out-sm small, .ds-plan-lab { text-transform: uppercase; letter-spacing: .05em; font-size: .72em; color: var(--text-faint); }
+.ds-plan-brief p { margin: 2px 0 0; }
+.ds-plan-out { font-size: 1.15em; font-family: var(--font-text); line-height: 1.5; padding: 10px 14px; border-left: 3px solid var(--interactive-accent); background: var(--background-secondary); border-radius: 6px; }
+.ds-plan-out-sm { padding: 8px 12px; background: var(--background-secondary); border-radius: 8px; margin: 8px 0; }
+.ds-plan-out-sm p { margin: 2px 0 0; font-weight: 600; }
+/* steps */
+.ds-plan-step { border: 1px solid var(--background-modifier-border); border-radius: 10px; margin-bottom: 8px; background: var(--background-primary); }
+.ds-plan-step-h { display: flex; width: 100%; align-items: center; gap: 10px; height: auto; padding: 10px 12px; background: transparent; box-shadow: none; border: 0; text-align: left; }
+.ds-plan-stepno { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--interactive-accent); color: var(--text-on-accent); display: inline-flex; align-items: center; justify-content: center; font-size: .85em; font-weight: 700; }
+.ds-plan-step-b { padding: 0 14px 12px; }
+.ds-plan-char, .ds-plan-pair { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 10px 12px; margin: 8px 0; background: var(--background-secondary); }
+.ds-plan-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 16px; }
+.ds-plan-scenes input { min-width: 90px; width: 100%; }
+.ds-plan-mice-k { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+.ds-plan-ideas { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.ds-plan-idea { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; }
+.ds-plan-idea.is-star { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.ds-plan-stats .ds-stat b { font-size: 1.4em; }
+.sg-phone .ds-plan-tl-row { grid-template-columns: 1fr; gap: 2px; }
+.sg-phone .ds-plan-tl-scale { margin-left: 0; }
+.sg-phone .ds-plan-grid { grid-template-columns: 1fr; }
+.sg-phone .ds-plan-ch { max-width: 100%; }
+.sg-phone .ds-plan-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.sg-phone .ds-plan-nav button { flex: none; }
+
 /* ---- Worldkeeper ---- */
 /* ==========================================================================
    Worldkeeper — by bearbaitdesigns

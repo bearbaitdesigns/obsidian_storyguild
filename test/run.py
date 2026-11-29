@@ -586,6 +586,19 @@ async def main():
           return { words: [...t].filter(ch => ch !== ' ').length, items: pic.items.length, links: pic.links.length, img: img && img.w > 100, rings: (tr[0].match(/M/g) || []).length, ward: !!(fm.custom || {})['Y:ward'], moon: fm.symbols.some(z => z.name === 'Moon Gate') }; }""")
         print('15g. own glyphs & pictures:', json.dumps(r))
         assert r['words'] == 2 and r['items'] == 5 and r['links'] >= 4 and r['img'] and r['rings'] == 2 and r['ward'] and r['moon'], r
+        # 15h. Plan tab: several methods at once; beats link to chapters; the logline builder fills Book details
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const p = SGP.data.manuscript.projects[0]; const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view;
+          p.plan = null; v.setTab('plan'); await W(300);
+          for (const n of ['Save the Cat!', 'The Fantasy Fiction Formula', 'Logline builder']) { [...document.querySelectorAll('.ds-plan-pick')].find(b => b.querySelector('b').textContent === n).click(); await W(200); }
+          const on = [...p.plan.on]; p.plan.tab = 'logline'; v.render(); await W(300);
+          const tas = [...document.querySelectorAll('.ds-plan-ta')]; const vals = ['a lighthouse keeper', 'the lamp goes dark', 'relight it', 'a drowned god', 'the coast floods'];
+          tas.slice(0, 5).forEach((t, i) => { t.value = vals[i]; t.dispatchEvent(new Event('input')); }); await W(600);
+          [...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Use as the book')).click(); await W(200);
+          p.plan.tab = 'savethecat'; v.render(); await W(300); const beats = document.querySelectorAll('.ds-plan-beat').length;
+          p.plan.tab = 'overview'; v.render(); await W(300); const rows = document.querySelectorAll('.ds-plan-tl-row').length;
+          return { on, logline: p.logline, beats, rows }; }""")
+        print('15h. plan:', json.dumps(r))
+        assert r['on'] == ['savethecat', 'fff', 'logline'] and r['logline'] == 'When the lamp goes dark, a lighthouse keeper must relight it despite a drowned god or the coast floods.' and r['beats'] == 15 and r['rows'] == 2, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

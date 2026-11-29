@@ -44,7 +44,8 @@ async def main():
             await page.screenshot(path=f'{OUT}/p-{name}.png', full_page=True)
 
         view = "app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view"
-        for tab in ['manuscript', 'details', 'readers', 'checklist', 'stats', 'compile']:
+        await ev("() => { const p = SGP.data.manuscript.projects[0]; p.plan = { on: ['savethecat', 'hero', 'fff', 'scenes'], tab: 'overview', v: { savethecat: { b: { catalyst: { t: 'The map burns.' } } } } }; }")
+        for tab in ['manuscript', 'plan', 'details', 'readers', 'checklist', 'stats', 'compile']:
             await ev(f"async () => {{ {view}.setTab('{tab}'); await {WAIT % 350}; window.scrollTo(0, 0); }}")
             await shot('ds-' + tab)
         # a chapter's bottom sheet and the More menu

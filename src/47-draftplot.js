@@ -21,15 +21,6 @@ function newDraftPlot(name) {
   return { id: dpId(), name, layout: 'free', view: null, cards: [{ id: dpId(), t: 'Start here', k: 'event', c: 'purple', x: 300, y: 160 }], edges: [], groups: [] };
 }
 
-/** Called by Plot Weaver's view (patch pw:draft-mode) to draw the Draft plot mode. */
-function draftPlot(view, main, n) {
-  const store = draftStore(n.id);
-  if (view._dp && view._dp.novel === n.id && view._dp.isConnected) { main.appendChild(view._dp.root); view._dp.mount(); return; }
-  if (view._dp) view._dp.destroy();
-  view._dp = new DraftPlotCanvas(view, store, n);
-  main.appendChild(view._dp.root); view._dp.mount();
-}
-
 class DraftPlotCanvas {
   /** opts.single: one diagram, no list of draft plots or Plot Weaver extras (the Encyclopedia's diagram editor). */
   constructor(view, store, n, opts = {}) {

@@ -3,7 +3,7 @@
    ===================================================================== */
 class StoryguildPlugin extends Plugin {
   async onload() {
-    SG = this; HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; HOST.draftPlot = draftPlot;
+    SG = this; HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);
@@ -107,7 +107,7 @@ class StoryguildPlugin extends Plugin {
     const manifest = Object.assign({}, this.manifest, { id: OLD_IDS[key], name, version: key === 'plot' ? HOST.plotVersion : HOST.worldVersion });
     const sub = new Cls(this.app, manifest);
     sub.loadData = async () => this.data[key];
-    sub.saveData = async (d) => { this.data[key] = d; if (key === 'world') { const p = activeProject(); if (p && reflectChecklistMilestones(p)) this.refreshDraftsmithSoon(); } await this.saveNow(); };
+    sub.saveData = async (d) => { this.data[key] = d; if (key === 'world') { const p = activeProject(); if (p && reflectChecklistMilestones(p)) this.refreshDraftsmithSoon(); } if (key === 'plot') { this.saveSoon(700); return; } await this.saveNow(); };
     let ready = Promise.resolve();
     const orig = sub.onload;
     sub.onload = function () { ready = Promise.resolve().then(() => orig.call(sub)); return ready; };

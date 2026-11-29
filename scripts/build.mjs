@@ -164,21 +164,32 @@ pw = patch(pw, 'pw:memo-render', `  render() {
   _renderBoard() {
     const root = this.contentEl;
     const keep = {`);
-// Modes: Board, Outline, Draft plot (a scratch canvas, see src/47-draftplot.js); phones get a one-chapter-at-a-time board.
+// Speed: Obsidian's setIcon builds each icon from scratch; the board draws hundreds, so copy a cached one.
+pw = patch(pw, 'pw:icon-cache', `  Plugin, ItemView, Modal, Setting, Notice, Menu, PluginSettingTab, setIcon, normalizePath, TFile,
+} = require('obsidian');`, `  Plugin, ItemView, Modal, Setting, Notice, Menu, PluginSettingTab, setIcon: obsSetIcon, normalizePath, TFile,
+} = require('obsidian');
+const PW_ICONS = new Map();
+function setIcon(el, name) {
+  if (!el) return; const hit = PW_ICONS.get(name);
+  if (hit) { while (el.firstChild) el.removeChild(el.firstChild); el.appendChild(hit.cloneNode(true)); return; }
+  obsSetIcon(el, name); const svgEl = el.querySelector('svg'); if (svgEl && el.children.length === 1) PW_ICONS.set(name, svgEl.cloneNode(true));
+}`);
+// Speed: restoring a scroll position forces the whole new board to be laid out at once; a position of 0 needs no restoring.
+pw = patch(pw, 'pw:scroll-keep', `    if (this.boardScroller) { this.boardScroller.scrollLeft = keep.bl || 0; this.boardScroller.scrollTop = keep.bt || 0; }
+    if (this.outlineScroller) this.outlineScroller.scrollTop = keep.ot || 0;
+    if (this.shelfList) this.shelfList.scrollTop = keep.st || 0;`, `    if (this.boardScroller) { if (keep.bl) this.boardScroller.scrollLeft = keep.bl; if (keep.bt) this.boardScroller.scrollTop = keep.bt; }
+    if (this.outlineScroller && keep.ot) this.outlineScroller.scrollTop = keep.ot;
+    if (this.shelfList && keep.st) this.shelfList.scrollTop = keep.st;`);
+// Modes: Board and Outline; phones get a one-chapter-at-a-time board.
 pw = patch(pw, 'pw:modes', `    if (this.ui.mode === 'outline') this.renderOutline(main, n);
     else this.renderBoard(main, n);
     if (this.ui.shelfCollapsed) this.renderShelfRail(body.createDiv('pw-shelf-rail'), n);
-    else this.renderShelf(body.createDiv('pw-shelf'), n);`, `    root.classList.toggle('sg-pw-draft', this.ui.mode === 'draft');
+    else this.renderShelf(body.createDiv('pw-shelf'), n);`, `    if (this.ui.mode === 'draft') this.ui.mode = 'board'; // the Draft plot mode was removed
     if (this.ui.mode === 'outline') this.renderOutline(main, n);
-    else if (this.ui.mode === 'draft') HOST.draftPlot(this, main, n);
     else if (HOST.isPhone()) HOST.phoneBoard(this, main, n, NV);
     else this.renderBoard(main, n);
-    if (this.ui.mode === 'draft') { /* the draft plot has no idea shelf */ }
-    else if (this.ui.shelfCollapsed) { if (!HOST.isPhone()) this.renderShelfRail(body.createDiv('pw-shelf-rail'), n); }
+    if (this.ui.shelfCollapsed) { if (!HOST.isPhone()) this.renderShelfRail(body.createDiv('pw-shelf-rail'), n); }
     else this.renderShelf(body.createDiv('pw-shelf'), n);`);
-pw = patch(pw, 'pw:draft-button', `    this.tbButton(seg, 'list-ordered', 'Outline', () => this.setUi({ mode: 'outline' }), this.ui.mode === 'outline', 'Manuscript order, grouped by chapter');`,
-  `    this.tbButton(seg, 'list-ordered', 'Outline', () => this.setUi({ mode: 'outline' }), this.ui.mode === 'outline', 'Manuscript order, grouped by chapter');
-    this.tbButton(seg, 'shapes', 'Draft plot', () => this.setUi({ mode: 'draft' }), this.ui.mode === 'draft', 'A scratch canvas for working out a plot: cards and arrows not linked to anything');`);
 pw = patch(pw, 'pw:board-button', `'Board', () => this.setUi({ mode: 'board' }), this.ui.mode !== 'outline',`, `'Board', () => this.setUi({ mode: 'board' }), this.ui.mode !== 'outline' && this.ui.mode !== 'draft',`);
 pw = patch(pw, 'pw:phone-tap', `    card.addEventListener('contextmenu', e => {`,
   `    if (HOST.isPhone()) card.addEventListener('click', e => { if (e.target.closest('.pw-icon-btn, .pw-note-status, .pw-link-handle')) return; e.stopPropagation(); if (external) new BeatModal(this.plugin, n, b, false).open(); else this.editBeat(b); });

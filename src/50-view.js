@@ -1,7 +1,7 @@
 /* =====================================================================
    Draftsmith view: header + tabs
    ===================================================================== */
-const DS_TABS = [['manuscript', 'Manuscript', 'book-open'], ['plan', 'Plan', 'map'], ['details', 'Book details', 'id-card'], ['readers', 'Readers', 'users'], ['checklist', 'Publishing checklist', 'list-checks'], ['stats', 'Stats', 'bar-chart'], ['compile', 'Publish', 'file-output']];
+const DS_TABS = [['manuscript', 'Manuscript', 'book-open'], ['details', 'Book details', 'id-card'], ['plan', 'Plan', 'map'], ['readers', 'Readers', 'users'], ['checklist', 'Publishing checklist', 'list-checks'], ['stats', 'Stats', 'bar-chart'], ['compile', 'Publish', 'file-output']];
 const btn = (label, onclick, cls = '', title = '') => el('button', { class: cls, onclick, title: title || null }, label);
 const pill = (text, cls = '', style) => el('span', { class: 'ds-pill ' + cls, style }, text);
 const hint = (t) => el('div', { class: 'ds-hint' }, t);

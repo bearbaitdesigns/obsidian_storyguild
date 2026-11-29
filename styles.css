@@ -650,7 +650,7 @@ body.sg-phone { --sg-sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0p
 .ds-plan-span { position: absolute; top: 8px; height: 6px; border-radius: 3px; background: var(--background-modifier-border); }
 .ds-plan-span.is-filled { background: color-mix(in srgb, var(--interactive-accent) 45%, transparent); }
 .ds-plan-dot { position: absolute; top: 5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--interactive-accent); background: var(--background-primary); cursor: help; z-index: 1; }
-.ds-plan-dot.is-filled { background: var(--interactive-accent); }
+.ds-plan-dot.is-filled { background: var(--interactive-accent); z-index: 2; }
 .ds-plan-drift { position: absolute; top: 17px; height: 3px; background: var(--text-success, #3a3); border-radius: 2px; }
 .ds-plan-drift.is-far { background: var(--text-error); }
 .ds-plan-tl-row.is-ch .ds-plan-tl-track { border-bottom: 0; }
@@ -697,6 +697,25 @@ body.sg-phone { --sg-sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0p
 .ds-plan-navbar .ds-plan-nav-right { flex: 0 0 auto; justify-content: flex-end; }
 .sg-phone .ds-plan-navbar { flex-direction: column; align-items: stretch; gap: 6px; }
 .sg-phone .ds-plan-navbar .ds-plan-nav-right { justify-content: flex-start; }
+.ds-plan-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); }
+.ds-plan-tl { padding-right: 22px; }
+.ds-plan-tl-scalerow { display: grid; grid-template-columns: 190px 1fr; gap: 10px; }
+.ds-plan-tl-scale { margin-left: 0; }
+.ds-plan-tl-scale span.is-first { transform: none; }
+.ds-plan-tl-scale span.is-last { transform: translateX(-100%); }
+.ds-plan-chmark:last-child { max-width: none; }
+.ds-plan-tl-row.is-pov .ds-plan-tl-name { padding-left: 14px; font-size: .78em; }
+.ds-plan-tl-row.is-pov .ds-plan-tl-track { height: 18px; }
+.ds-plan-tl-row.is-pov .ds-plan-dot { width: 10px; height: 10px; margin-left: -5px; top: 4px; }
+.ds-plan-tl-row.is-pov .ds-plan-span { top: 6px; height: 5px; }
+.ds-plan-povs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; align-items: center; }
+.ds-plan-povchip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); }
+.ds-plan-povchip .clickable-icon { padding: 2px 4px; }
+.ds-plan-povbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.ds-plan-povbar button { height: auto; padding: 4px 12px; border-radius: 999px; }
+.ds-plan-povbar button.is-on { background: var(--interactive-accent); color: var(--text-on-accent); }
+.sg-phone .ds-plan-tl-scalerow { grid-template-columns: 1fr; }
+.sg-phone .ds-plan-tl-scalerow > div:first-child { display: none; }
 
 /* ---- Worldkeeper ---- */
 /* ==========================================================================

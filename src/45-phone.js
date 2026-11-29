@@ -205,7 +205,7 @@ function decorateCollapsibles(root) {
 }
 let _colObs = null; let _colRaf = 0; let _colClick = null;
 function startCollapsibles() {
-  if (_colObs) return;
+  if (_colObs || !isPhone()) return; // phones only: watching every change to the page costs time on big boards
   _colObs = new MutationObserver(() => { if (_colRaf || !document.body.classList.contains('sg-phone')) return; _colRaf = requestAnimationFrame(() => { _colRaf = 0; decorateCollapsibles(document); }); });
   _colObs.observe(document.body, { childList: true, subtree: true });
   _colClick = (e) => {

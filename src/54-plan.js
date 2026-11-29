@@ -77,6 +77,11 @@ const SG_GENRES = ['Action', 'War', 'Horror', 'Crime', 'Thriller', 'Western', 'L
 const planMethod = (id) => PLAN_METHODS.find((m) => m.id === id);
 function planOf(p) { p.plan = p.plan || {}; const P = p.plan; P.on = Array.isArray(P.on) ? P.on.filter((id) => planMethod(id)) : []; P.v = P.v || {}; return P; }
 const planV = (p, id) => { const P = planOf(p); P.v[id] = P.v[id] || {}; return P.v[id]; };
+/** point-of-view characters for the whole plan; a structure can be planned for the whole book and for each of them */
+const planPovs = (p) => { const P = planOf(p); P.povs = Array.isArray(P.povs) ? P.povs.filter(Boolean) : []; return P.povs; };
+/** the beat set for one view of a structure: '' = the whole book, otherwise a POV's own */
+function planBeatSet(v, pov) { if (!pov) { v.b = v.b || {}; return v.b; } v.pov = v.pov || {}; v.pov[pov] = v.pov[pov] || {}; v.pov[pov].b = v.pov[pov].b || {}; return v.pov[pov].b; }
+const planSplit = (x) => String(x || '').split(/\s*[,&]\s*|\s+and\s+/).map((y) => y.trim()).filter(Boolean);
 const planFilled = (x) => (x == null ? 0 : typeof x === 'string' ? (x.trim() ? 1 : 0) : Array.isArray(x) ? x.reduce((a, y) => a + planFilled(y), 0) : typeof x === 'object' ? Object.entries(x).reduce((a, [k, y]) => a + (k === 'ch' || k === 'id' || k === 'type' || k === 'star' ? 0 : planFilled(y)), 0) : 0);
 
 /* ---------- small building blocks ---------- */
@@ -95,7 +100,7 @@ function planChapterSelect(p, obj, view) {
   s.addEventListener('change', () => { obj.ch = s.value; SG.saveSoon(); view.render(); }); return s;
 }
 function planCharacters() { try { return HOST.world ? WorldkeeperModule.storyguild.S.notesOf('character') : []; } catch (e) { return []; } }
-function planCharList() { return el('datalist', { id: 'ds-plan-chars' }, planCharacters().map((f) => el('option', { value: f.basename }))); }
+function planCharList(p) { const names = new Set([...(p ? planPovs(p) : []), ...planCharacters().map((f) => f.basename)]); return el('datalist', { id: 'ds-plan-chars' }, [...names].map((n) => el('option', { value: n }))); }
 function planOpenChar(name) { const f = planCharacters().find((x) => x.basename === name); if (f) openFile(f); else notice(`No Worldkeeper character called “${name}”.`); }
 const planTarget = (p, pct) => (p.targetWords ? `~${fmtN(Math.round((p.targetWords * pct) / 100 / 100) * 100)} words` : '');
 
@@ -107,14 +112,21 @@ function renderPlan(view, p, body) {
   put(body, el('div', { class: 'ds-plan-navbar' }, el('div', { class: 'ds-plan-nav' },
     on.length ? el('button', { class: tab === 'overview' ? 'is-on' : '', onclick: () => go('overview') }, '🗺 Overview') : null,
     on.map((id) => { const m = planMethod(id); return el('button', { class: tab === id ? 'is-on' : '', onclick: () => go(id) }, `${m.icon} ${m.name}`); })),
-    el('div', { class: 'ds-plan-nav ds-plan-nav-right' }, on.length ? el('button', { class: 'ds-plan-pw', title: 'Put beats and scenes on the Plot Weaver board', onclick: () => new PlanToPlotModal(view, p).open() }, '🧵 Save to Plot Weaver') : null,
+    el('div', { class: 'ds-plan-nav ds-plan-nav-right' }, el('button', { class: 'ds-plan-pw', title: 'Open this book’s Plot Weaver board', onclick: () => planOpenBoard(p) }, '🧵 Plot Weaver'),
     el('button', { class: 'ds-plan-choose' + (tab === 'toolkit' ? ' is-on' : ''), onclick: () => go('toolkit') }, '🧰 Choose methods'))));
   if (tab === 'toolkit') return planToolkit(view, p, body);
   if (tab === 'overview') return planOverview(view, p, body);
   const m = planMethod(tab);
   put(body, el('div', { class: 'ds-plan-head' }, el('div', { class: 'ds-plan-icon' }, m.icon), el('div', { class: 'ds-grow' }, el('h2', {}, m.name), m.by ? el('div', { class: 'ds-hint' }, m.by) : null, el('p', {}, m.blurb))));
-  if (m.beats) return planBeats(view, p, body, m);
-  ({ snowflake: planSnowflake, fff: planFFF, storygrid: planStoryGrid, logline: planLogline, theme: planTheme, arcs: planArcs, scenes: planScenes, mice: planMice, brainstorm: planBrainstorm })[m.id](view, p, body);
+  if (m.beats) planBeats(view, p, body, m);
+  else ({ snowflake: planSnowflake, fff: planFFF, storygrid: planStoryGrid, logline: planLogline, theme: planTheme, arcs: planArcs, scenes: planScenes, mice: planMice, brainstorm: planBrainstorm })[m.id](view, p, body);
+  const sendable = m.beats || ['fff', 'scenes', 'snowflake'].includes(m.id);
+  put(body, el('div', { class: 'ds-plan-foot' }, sendable ? [btn('🧵 Save to Plot Weaver', () => new PlanToPlotModal(view, p, m.id === 'snowflake' ? 'scenes' : m.id).open(), 'mod-cta'), el('span', { class: 'ds-hint' }, 'Puts this method’s beats or scenes on the Plot Weaver board. Save again any time: cards it made before are updated, not copied.')]
+    : el('span', { class: 'ds-hint' }, 'This tool’s answers stay in your plan; beats and scenes are what go to Plot Weaver.')));
+}
+function planOpenBoard(p) {
+  if (!HOST.plot) { notice('The Plot Weaver section is turned off in Storyguild’s settings.'); return; }
+  const n = linkedNovel(p); if (n) HOST.plot.openBoard(n.id); else HOST.plot.activateView();
 }
 function planToolkit(view, p, body) {
   const P = planOf(p);
@@ -129,24 +141,28 @@ function planToolkit(view, p, body) {
   }
 }
 /** every chosen structure on one line, beats placed by %, chapters beneath */
-function planTimeline(p, ms) {
+function planTimeline(p, ms, opts = {}) {
   const { chs, pos } = planChapterPos(p); const wrap = el('div', { class: 'ds-plan-tl' });
+  const povs = planPovs(p);
   for (const m of ms) {
-    const v = planV(p, m.id); v.b = v.b || {};
-    const row = el('div', { class: 'ds-plan-tl-row' }, el('div', { class: 'ds-plan-tl-name' }, `${m.icon} ${m.name}`));
-    const track = el('div', { class: 'ds-plan-tl-track' });
-    for (const [k, name, a, b] of m.beats) {
-      const filled = !!(v.b[k] && String(v.b[k].t || '').trim()); const chp = v.b[k] && v.b[k].ch ? pos.get(v.b[k].ch) : null;
-      if (b != null && b - a > 2) put(track, el('div', { class: 'ds-plan-span' + (filled ? ' is-filled' : ''), style: { left: a + '%', width: b - a + '%' }, title: `${name} (${a}–${b}%)${filled ? ': ' + v.b[k].t : ''}` }));
-      put(track, el('div', { class: 'ds-plan-dot' + (filled ? ' is-filled' : ''), style: { left: a + '%' }, title: `${name} · ${a}%${chp != null ? ` · your chapter starts at ${Math.round(chp)}%` : ''}${filled ? '\n' + v.b[k].t : ''}` }));
-      if (chp != null && Math.abs(chp - a) > 1) put(track, el('div', { class: 'ds-plan-drift' + (Math.abs(chp - a) > 10 ? ' is-far' : ''), style: { left: Math.min(a, chp) + '%', width: Math.abs(chp - a) + '%' } }));
+    const v = planV(p, m.id); const views = [''].concat(povs.filter((pv) => opts.allPovs || planFilled(((v.pov || {})[pv] || {}).b)));
+    for (const pv of views) {
+      const B = planBeatSet(v, pv);
+      const row = el('div', { class: 'ds-plan-tl-row' + (pv ? ' is-pov' : '') }, el('div', { class: 'ds-plan-tl-name' }, pv ? `↳ ${pv}` : `${m.icon} ${m.name}`));
+      const track = el('div', { class: 'ds-plan-tl-track' });
+      for (const [k, name, a, b] of m.beats) {
+        const filled = !!(B[k] && String(B[k].t || '').trim()); const chp = B[k] && B[k].ch ? pos.get(B[k].ch) : null;
+        if (b != null && b - a > 2) put(track, el('div', { class: 'ds-plan-span' + (filled ? ' is-filled' : ''), style: { left: a + '%', width: b - a + '%' }, title: `${name} (${a}–${b}%)${filled ? ': ' + B[k].t : ''}` }));
+        put(track, el('div', { class: 'ds-plan-dot' + (filled ? ' is-filled' : ''), style: { left: a + '%' }, title: `${pv ? pv + ' · ' : ''}${name} · ${a}%${chp != null ? ` · your chapter starts at ${Math.round(chp)}%` : ''}${filled ? '\n' + B[k].t : ''}` }));
+        if (chp != null && Math.abs(chp - a) > 1) put(track, el('div', { class: 'ds-plan-drift' + (Math.abs(chp - a) > 10 ? ' is-far' : ''), style: { left: Math.min(a, chp) + '%', width: Math.abs(chp - a) + '%' } }));
+      }
+      put(row, track); put(wrap, row);
     }
-    put(row, track); put(wrap, row);
   }
   const chRow = el('div', { class: 'ds-plan-tl-row is-ch' }, el('div', { class: 'ds-plan-tl-name' }, '📄 Your chapters'));
   const track = el('div', { class: 'ds-plan-tl-track' }); chs.forEach((c, i) => { const x = pos.get(c.file.path); if (x != null) put(track, el('div', { class: 'ds-plan-chmark', style: { left: x + '%' }, title: `${i + 1}. ${c.title} · starts at ${Math.round(x)}%` }, String(i + 1))); });
   if (!chs.some((c) => c.words)) put(track, el('span', { class: 'ds-hint' }, 'Chapters appear here once they have words.'));
-  put(chRow, track); put(wrap, chRow, el('div', { class: 'ds-plan-tl-scale' }, [0, 25, 50, 75, 100].map((x) => el('span', { style: { left: x + '%' } }, x + '%'))));
+  put(chRow, track); put(wrap, chRow, el('div', { class: 'ds-plan-tl-scalerow' }, el('div', {}), el('div', { class: 'ds-plan-tl-scale' }, [0, 25, 50, 75, 100].map((x) => el('span', { class: x === 0 ? 'is-first' : x === 100 ? 'is-last' : '', style: { left: x + '%' } }, x + '%')))));
   return wrap;
 }
 function planOverview(view, p, body) {
@@ -155,6 +171,7 @@ function planOverview(view, p, body) {
     return el('div', { class: 'ds-stat is-click', onclick: () => { P.tab = m.id; SG.saveSoon(); view.render(); } }, el('small', {}, `${m.icon} ${m.name}`), el('b', {}, total ? `${Math.min(n, total)}/${total}` : String(n)), el('span', {}, total ? 'beats written' : n === 1 ? 'answer so far' : 'answers so far')); })));
   if (structs.length) put(body, card('Structures side by side', el('p', { class: 'ds-hint' }, 'Each dot is a beat at its usual place in the book; filled dots have notes. Link a beat to a chapter and a bar shows how far your chapter sits from where the beat usually falls (red when more than 10% away). Hover for details.'), planTimeline(p, structs)));
   else put(body, card('Structures side by side', el('p', { class: 'ds-hint' }, 'Choose a story structure (Save the Cat!, Three-Act, the Hero’s Journey…) to see its beats on a timeline here.')));
+  put(body, planPovCard(view, p));
   const lg = planV(p, 'logline'); const sn = planV(p, 'snowflake'); const th = planV(p, 'theme');
   const one = lg.out || sn.sentence || p.logline || ''; const idea = th.controlling || th.theme || '';
   put(body, card('The book in brief', el('div', { class: 'ds-plan-brief' },
@@ -168,7 +185,8 @@ function planSources(p) {
   const P = planOf(p); const out = [];
   for (const id of P.on) {
     const m = planMethod(id); const v = P.v[id] || {};
-    if (m.beats) { const items = m.beats.map(([k, name, a]) => ({ key: k, obj: (v.b || {})[k], label: name, pct: a })).filter((x) => x.obj && String(x.obj.t || '').trim()).map((x) => ({ obj: x.obj, pct: x.pct, name: x.label, text: x.obj.t, ch: x.obj.ch }));
+    if (m.beats) { const items = []; for (const pv of [''].concat(planPovs(p))) { const B = pv ? ((v.pov || {})[pv] || {}).b || {} : v.b || {};
+        for (const [k, name, a] of m.beats) { const o = B[k]; if (o && String(o.t || '').trim()) items.push({ obj: o, pct: a, name: pv ? `${name} (${pv})` : name, beat: name, text: o.t, ch: o.ch, pov: pv, lane: pv }); } }
       if (items.length) out.push({ id, name: m.name, icon: m.icon, items, what: 'beat' }); }
     if (id === 'fff' && (v.pairs || []).length) out.push({ id, name: m.name, icon: m.icon, what: 'scene', items: v.pairs.map((x, i) => ({ obj: x, name: x.title || `Scene ${i + 1}`, pov: x.pov, ch: x.ch, text: [x.goal && `Goal: ${x.goal}`, x.conflict && `Conflict: ${x.conflict}`, x.outcome && `Outcome: ${x.outcome}`, x.setback && `Setback: ${x.setback}`, x.decision && `Next: ${x.decision}`].filter(Boolean).join('\n') })) });
   }
@@ -176,7 +194,7 @@ function planSources(p) {
   return out;
 }
 class PlanToPlotModal extends Modal {
-  constructor(view, p) { super(SG.app); this.view = view; this.p = p; this.pick = null; this.lane = 'each'; this.place = 'board'; }
+  constructor(view, p, only) { super(SG.app); this.view = view; this.p = p; this.pick = only ? new Set([only]) : null; this.lane = 'each'; this.place = 'board'; }
   onOpen() { this.draw(); }
   draw() {
     const c = this.contentEl; c.empty(); c.addClass('ds-modal', 'ds-plan-pwm'); this.titleEl.setText('Save the plan to Plot Weaver');
@@ -197,17 +215,18 @@ class PlanToPlotModal extends Modal {
   save() {
     const p = this.p; const n = linkedNovel(p); if (!n) return; const { makeBeat } = PlotWeaverModule.internals; const K = DSS().keys;
     const pwCh = (path) => { if (!path) return null; const f = app().vault.getAbstractFileByPath(path); if (!(f instanceof TFile)) return null; const id = fmOf(f)[K.pwChapter]; return id && n.chapters.some((c) => c.id === String(id)) ? String(id) : null; };
-    const laneFor = (x) => { if (this.lane !== 'each') return this.lane; const name = `Plan · ${x.name}`; let pl = n.plotlines.find((l) => l.name === name);
+    const povId = (names) => { const first = planSplit(names)[0]; if (!first) return null; n.povs = n.povs || []; let v = n.povs.find((x) => String(x.name || '').toLowerCase() === first.toLowerCase());
+      if (!v) { const PAL = ['#3fb6b2', '#d97a3f', '#9b6ad6', '#c05c8a', '#5cb85c', '#4f8fd6', '#e0a030']; v = { id: uid(), name: first, color: PAL[n.povs.length % PAL.length] }; n.povs.push(v); } return v.id; };
+    const laneFor = (x, sub) => { if (this.lane !== 'each') return this.lane; const name = `Plan · ${x.name}${sub ? ' · ' + sub : ''}`; let pl = n.plotlines.find((l) => l.name === name);
       if (!pl) { const used = n.plotlines.map((l) => l.color); const PAL = ['#4f8fd6', '#d9534f', '#5cb85c', '#e0a030', '#9b6ad6', '#3fb6b2', '#d97a3f', '#c05c8a', '#7a8b99']; pl = { id: uid(), name, color: PAL.find((c) => !used.includes(c)) || PAL[n.plotlines.length % PAL.length], description: `Saved from the Draftsmith plan (${x.name}).`, archived: false, collapsed: false }; n.plotlines.push(pl); }
       return pl.id; };
     let made = 0, updated = 0;
     for (const x of planSources(p).filter((s) => this.pick.has(s.id))) {
-      const lid = laneFor(x);
-      x.items.forEach((it, i) => {
-        const first = String(it.text || '').split('\n')[0].trim(); const title = x.what === 'beat' ? it.name : it.name; const summary = x.what === 'beat' ? `${x.name} · ${it.name} (${it.pct}%)\n${it.text}` : it.text;
-        const ch = this.place === 'board' ? pwCh(it.ch) : null; const pov = it.pov ? (n.povs || []).find((v) => String(v.name || '').toLowerCase() === String(it.pov).toLowerCase()) : null;
+      x.items.forEach((it, i) => { const lid = laneFor(x, it.lane);
+        const first = String(it.text || '').split('\n')[0].trim(); const title = x.what === 'beat' ? it.name : it.name; const summary = x.what === 'beat' ? `${x.name} · ${it.beat}${it.pov ? ' · ' + it.pov : ''} (${it.pct}%)\n${it.text}` : (planSplit(it.pov).length > 1 ? `POV: ${planSplit(it.pov).join(', ')}\n` : '') + it.text;
+        const ch = this.place === 'board' ? pwCh(it.ch) : null; const pov = it.pov ? povId(it.pov) : null;
         const fields = { title: title.slice(0, 80) || first.slice(0, 80) || 'Untitled', summary, plotlineId: lid, chapterId: ch, staged: this.place === 'board' && !ch, status: 'active', order: x.what === 'beat' ? it.pct * 10 + i : i };
-        if (pov) fields.povId = pov.id;
+        if (pov) fields.povId = pov;
         const old = it.obj.pw && n.beats.find((b) => b.id === it.obj.pw);
         if (old) { Object.assign(old, fields); updated++; } else { const b = makeBeat(fields); n.beats.push(b); it.obj.pw = b.id; made++; }
       });
@@ -219,22 +238,37 @@ class PlanToPlotModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+function planPovCard(view, p) {
+  const povs = planPovs(p); const inp = el('input', { type: 'text', class: 'ds-plan-in', placeholder: 'Add a POV character…', list: 'ds-plan-chars' });
+  const add = () => { for (const nm of planSplit(inp.value)) if (!povs.includes(nm)) povs.push(nm); SG.saveSoon(); view.render(); };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  const pwPovs = (linkedNovel(p) || {}).povs || []; const fromPw = pwPovs.filter((x) => !povs.includes(x.name));
+  return card('Point-of-view characters', el('p', { class: 'ds-hint' }, 'Telling the book through more than one character? Add them here: every structure can then be planned for the whole book and for each POV’s own arc, and scenes can name one POV or several.'),
+    el('div', { class: 'ds-plan-povs' }, povs.map((nm, i) => el('span', { class: 'ds-plan-povchip' }, nm, el('button', { class: 'clickable-icon', title: 'Remove (their beats are kept)', onclick: () => { povs.splice(i, 1); SG.saveSoon(); view.render(); } }, '✕'))),
+      povs.length ? null : el('span', { class: 'ds-hint' }, 'None yet: the plan is for the whole book.')),
+    el('div', { class: 'ds-row' }, planCharList(p), inp, btn('Add', add, 'ds-sm'),
+      fromPw.length ? btn(`Use Plot Weaver’s POVs (${fromPw.map((x) => x.name).join(', ')})`, () => { for (const x of pwPovs) if (!povs.includes(x.name)) povs.push(x.name); SG.saveSoon(); view.render(); }, 'ds-sm') : null));
+}
+
 /* ---------- beat sheets (every structure) ---------- */
 function planBeats(view, p, body, m) {
-  const v = planV(p, m.id); v.b = v.b || {}; const { pos } = planChapterPos(p);
+  const v = planV(p, m.id); const { pos } = planChapterPos(p); const povs = planPovs(p);
+  const cur = view.state.planPov && povs.includes(view.state.planPov) ? view.state.planPov : ''; const B = planBeatSet(v, cur);
   if (m.extra === 'genre') {
     const g = el('div', { class: 'ds-plan-genres' }, STC_GENRES.map(([n, d]) => el('button', { class: v.genre === n ? 'is-on' : '', title: d, onclick: () => { v.genre = v.genre === n ? '' : n; SG.saveSoon(); view.render(); } }, el('b', {}, n), el('small', {}, d))));
     put(body, card('Story genre', el('p', { class: 'ds-hint' }, 'Save the Cat sorts stories into ten genres by what they’re about underneath; each has its own ingredients.'), g, planField('Logline', planTA(v, 'logline', 'An ironic, compelling one-sentence pitch…', 2))));
   }
-  put(body, card(null, planTimeline(p, [m])));
+  put(body, card(null, planTimeline(p, [m], { allPovs: true })));
+  if (povs.length) put(body, el('div', { class: 'ds-plan-povbar' }, el('span', { class: 'ds-hint' }, 'Beats for'),
+    [''].concat(povs).map((pv) => { const n = planFilled(planBeatSet(v, pv)); return el('button', { class: cur === pv ? 'is-on' : '', onclick: () => { view.state.planPov = pv; view.render(); } }, pv || 'The whole book', n ? el('small', {}, ` ${n}`) : null); })));
   const rows = m.beats.map(([k, name, a, b, hint]) => {
-    const it = v.b[k] = v.b[k] || {}; const chp = it.ch ? pos.get(it.ch) : null; const off = chp != null ? Math.round(chp - a) : null;
+    const it = B[k] = B[k] || {}; const chp = it.ch ? pos.get(it.ch) : null; const off = chp != null ? Math.round(chp - a) : null;
     return el('div', { class: 'ds-plan-beat' + (String(it.t || '').trim() ? ' is-filled' : '') },
       el('div', { class: 'ds-plan-beat-h' }, el('span', { class: 'ds-plan-pct' }, b != null && b - a > 2 ? `${a}–${b}%` : `${a}%`), el('b', {}, name), el('span', { class: 'ds-hint ds-grow' }, planTarget(p, a)),
         planChapterSelect(p, it, view), off != null ? el('span', { class: 'ds-plan-off' + (Math.abs(off) > 10 ? ' is-far' : ''), title: 'Where the linked chapter starts, against where this beat usually falls' }, `${off > 0 ? '+' : ''}${off}%`) : null),
       el('div', { class: 'ds-hint' }, hint), planTA(it, 't', 'What happens here in your book…', 2));
   });
-  put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, 'Beats'), btn('📄 Chapter notes from beats', () => planMakeChapters(view, p, m.beats.map(([k, name]) => ({ obj: v.b[k], title: name, text: (v.b[k] || {}).t || '' })), m.name), 'ds-sm', 'Make a chapter note for each beat that has notes and no chapter yet')), rows));
+  put(body, card(el('div', { class: 'ds-row' }, el('h3', { class: 'ds-grow' }, cur ? `Beats · ${cur}` : 'Beats'), btn('📄 Chapter notes from beats', () => planMakeChapters(view, p, m.beats.map(([k, name]) => ({ obj: B[k], title: cur ? `${name} (${cur})` : name, text: (B[k] || {}).t || '' })), m.name), 'ds-sm', 'Make a chapter note for each beat that has notes and no chapter yet')), rows));
 }
 /** make chapter notes for planned items that have text and no chapter yet */
 function planMakeChapters(view, p, items, from) {
@@ -252,7 +286,7 @@ function planSnowflake(view, p, body) {
   const PARTS = [['setup', 'Setup'], ['d1', 'First disaster'], ['d2', 'Second disaster'], ['d3', 'Third disaster'], ['end', 'Ending']];
   const step = planStepper(view, 'snow');
   const charCard = (c, i, fields) => el('div', { class: 'ds-plan-char' }, el('div', { class: 'ds-row' }, planInput(c, 'name', 'Character name', 'ds-plan-chars'), btn('Open sheet', () => planOpenChar(c.name), 'ds-sm'), btn('✕', () => new ConfirmModal(`Remove ${c.name || 'this character'}?`, 'Their Snowflake answers go too.', 'Remove', () => { v.chars.splice(i, 1); SG.saveSoon(); view.render(); }).open(), 'clickable-icon ds-sm')), fields);
-  put(body, planCharList(), el('p', { class: 'ds-hint' }, 'Ten steps, each building on the last. You don’t need to finish one before peeking at the next; go back and refine as the story grows.'),
+  put(body, planCharList(p), el('p', { class: 'ds-hint' }, 'Ten steps, each building on the last. You don’t need to finish one before peeking at the next; go back and refine as the story grows.'),
     step('1', 'One sentence', 'Summarise the whole novel in one sentence of about 15 words. Hero and stakes, no names. This is your hook.', planTA(v, 'sentence', 'A disgraced cartographer must map a city that rearranges itself before it swallows her brother.', 2),
       btn('Use as the book’s logline', () => { setProjectField(p, 'logline', v.sentence || ''); SG.saveSoon(); notice('Logline updated in Book details.'); }, 'ds-sm')),
     step('2', 'One paragraph', 'Grow the sentence into five: the setup, three disasters, and the ending. The first disaster ends the beginning, the second sits in the middle, the third ends the middle.', PARTS.map(([k, l]) => planField(l, planTA(v.para, k, '', 2)))),
@@ -280,7 +314,7 @@ function planFFF(view, p, body) {
   const v = planV(p, 'fff'); v.pro = v.pro || {}; v.ant = v.ant || {}; v.open = v.open || {}; v.mid = v.mid || {}; v.end = v.end || {}; v.pairs = v.pairs || [];
   const step = planStepper(view, 'fff'); const f = (o, k, l, ph, rows = 2, help) => planField(l, planTA(o, k, ph, rows), help);
   const q = v.pro.name && v.goal ? `Will ${v.pro.name} ${v.goal.replace(/^to\s+/i, '')}?` : '';
-  put(body, planCharList(), el('p', { class: 'ds-hint' }, 'The plan follows the order of the book: plan the story, design the characters, then build it scene by scene through the middle to the climax. Wording here is Storyguild’s summary; the book itself explains each step in depth.'),
+  put(body, planCharList(p), el('p', { class: 'ds-hint' }, 'The plan follows the order of the book: plan the story, design the characters, then build it scene by scene through the middle to the climax. Wording here is Storyguild’s summary; the book itself explains each step in depth.'),
     step('1', 'Story plan', 'Stories are about change. Pin down what changes, who wants what, who stands in the way, and how it ends, before you write.',
       f(v, 'premise', 'Premise', 'What if…', 2, 'Test it: does it give a protagonist a goal worth fighting for, and an antagonist with reason to stop them?'),
       f(v, 'change', 'The change', 'The event that upsets the protagonist’s world and starts the story', 2),
@@ -314,7 +348,7 @@ function planFFFPairs(view, p, v) {
     const o = el('select', { class: 'dropdown' }, OUT.map((t) => el('option', { selected: (x.outcome || '') === t }, t || 'Outcome…'))); o.addEventListener('change', () => { x.outcome = o.value === 'Outcome…' ? '' : o.value; SG.saveSoon(); });
     return el('div', { class: 'ds-plan-pair' }, el('div', { class: 'ds-row' }, el('b', {}, `Scene ${i + 1}`), planInput(x, 'title', 'What happens'), el('span', { class: 'ds-grow' }), planChapterSelect(p, x, view), btn('✕', () => { v.pairs.splice(i, 1); SG.saveSoon(); view.render(); }, 'clickable-icon ds-sm')),
       el('div', { class: 'ds-plan-cols' },
-        el('div', {}, el('small', { class: 'ds-plan-lab' }, 'Scene'), planField('Viewpoint', planInput(x, 'pov', '', 'ds-plan-chars')), planField('Scene goal', planTA(x, 'goal', 'What the viewpoint character wants right now', 1)), planField('Conflict', planTA(x, 'conflict', 'Who opposes them, and how', 1)), planField('Outcome', o), planField('Setback', planTA(x, 'setback', 'How it ends worse, with fewer options', 1))),
+        el('div', {}, el('small', { class: 'ds-plan-lab' }, 'Scene'), planField('Viewpoint (one or more, comma-separated)', planInput(x, 'pov', '', 'ds-plan-chars')), planField('Scene goal', planTA(x, 'goal', 'What the viewpoint character wants right now', 1)), planField('Conflict', planTA(x, 'conflict', 'Who opposes them, and how', 1)), planField('Outcome', o), planField('Setback', planTA(x, 'setback', 'How it ends worse, with fewer options', 1))),
         el('div', {}, el('small', { class: 'ds-plan-lab' }, 'Sequel'), planField('Emotion', planTA(x, 'emotion', 'The reaction', 1)), planField('Thought', planTA(x, 'thought', 'Making sense of it', 1)), planField('Dilemma', planTA(x, 'dilemma', 'The bad choices', 1)), planField('Decision', planTA(x, 'decision', 'What they’ll do next: the next scene’s goal', 1)))));
   }), el('div', { class: 'ds-row' }, btn('+ Scene and sequel', () => { v.pairs.push({ id: uid() }); SG.saveSoon(); view.render(); }, 'ds-sm'),
     btn('📄 Chapter notes from these', () => planMakeChapters(view, p, v.pairs.map((x) => ({ obj: x, title: x.title || 'Scene', text: [x.goal && `Goal: ${x.goal}`, x.conflict && `Conflict: ${x.conflict}`, x.setback && `Setback: ${x.setback}`, x.decision && `Then: ${x.decision}`].filter(Boolean).join(' · ') })), 'Fantasy Fiction Formula'), 'ds-sm')));
@@ -357,7 +391,7 @@ function planTheme(view, p, body) {
 function planArcs(view, p, body) {
   const v = planV(p, 'arcs'); v.list = v.list || [];
   const ARC = [['positive', 'Positive (lie → truth)'], ['flat', 'Flat (holds the truth, changes the world)'], ['negative', 'Negative (falls further into the lie)']];
-  put(body, planCharList(), el('p', { class: 'ds-hint' }, 'A character’s arc runs from the lie they believe to the truth they learn (or refuse). After K. M. Weiland’s character arc model.'));
+  put(body, planCharList(p), el('p', { class: 'ds-hint' }, 'A character’s arc runs from the lie they believe to the truth they learn (or refuse). After K. M. Weiland’s character arc model.'));
   v.list.forEach((c, i) => {
     const sel = el('select', { class: 'dropdown' }, ARC.map(([k, l]) => el('option', { value: k, selected: (c.type || 'positive') === k }, l))); sel.addEventListener('change', () => { c.type = sel.value; SG.saveSoon(); });
     put(body, card(el('div', { class: 'ds-row' }, planInput(c, 'name', 'Character', 'ds-plan-chars'), sel, el('span', { class: 'ds-grow' }), btn('Open sheet', () => planOpenChar(c.name), 'ds-sm'), btn('✕', () => { v.list.splice(i, 1); SG.saveSoon(); view.render(); }, 'clickable-icon ds-sm')),
@@ -371,10 +405,10 @@ function planSceneTable(view, p, descOnly) {
   const OUT = ['', 'Yes', 'Yes, but…', 'No', 'No, and…'];
   if (descOnly) return el('div', {}, rows.length ? rows.map((r, i) => planField(`${i + 1}. ${r.title || 'Untitled scene'}`, planTA(r, 'desc', r.summary || '', 3))) : el('p', { class: 'ds-hint' }, 'Add scenes in step 8 first.'));
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= rows.length) return; [rows[i], rows[j]] = [rows[j], rows[i]]; SG.saveSoon(); view.render(); };
-  return el('div', {}, planCharList(), el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table ds-plan-scenes' },
+  return el('div', {}, planCharList(p), el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table ds-plan-scenes' },
     el('thead', {}, el('tr', {}, ['#', 'Scene', 'POV', 'Goal', 'Conflict', 'Outcome', 'Chapter', ''].map((t) => el('th', {}, t)))),
     el('tbody', {}, rows.map((r, i) => { const o = el('select', { class: 'dropdown' }, OUT.map((x) => el('option', { selected: (r.outcome || '') === x }, x || '—'))); o.addEventListener('change', () => { r.outcome = o.value === '—' ? '' : o.value; SG.saveSoon(); });
-      return el('tr', {}, el('td', {}, String(i + 1)), el('td', {}, planInput(r, 'title', 'What happens')), el('td', {}, planInput(r, 'pov', 'POV', 'ds-plan-chars')), el('td', {}, planInput(r, 'goal', 'Wants…')), el('td', {}, planInput(r, 'conflict', 'But…')), el('td', {}, o),
+      return el('tr', {}, el('td', {}, String(i + 1)), el('td', {}, planInput(r, 'title', 'What happens')), el('td', {}, planInput(r, 'pov', 'POV (one or more)', 'ds-plan-chars')), el('td', {}, planInput(r, 'goal', 'Wants…')), el('td', {}, planInput(r, 'conflict', 'But…')), el('td', {}, o),
         el('td', {}, planChapterSelect(p, r, view)), el('td', { class: 'ds-nowrap' }, btn('↑', () => move(i, -1), 'clickable-icon ds-sm'), btn('↓', () => move(i, 1), 'clickable-icon ds-sm'), btn('✕', () => { rows.splice(i, 1); SG.saveSoon(); view.render(); }, 'clickable-icon ds-sm'))); })))),
     el('div', { class: 'ds-row' }, btn('+ Scene', () => { rows.push({ id: uid() }); SG.saveSoon(); view.render(); }, 'ds-sm'), el('span', { class: 'ds-hint ds-grow' }, 'Outcome, after Dwight Swain’s scene and sequel: does the character get what they wanted? “Yes, but…” and “No, and…” keep the story moving.')));
 }

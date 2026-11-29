@@ -14,10 +14,10 @@ class DraftsmithView extends ItemView {
   getViewType() { return VIEW_DS; }
   getDisplayText() { const p = activeProject(); return p ? `Draftsmith — ${p.title}` : 'Draftsmith'; }
   getIcon() { return 'feather'; }
-  async onOpen() { this.render(); }
+  async onOpen() { const p = activeProject(); if (p && p.plan) p.plan.tab = null; this.render(); }
   async onClose() { this.contentEl.empty(); tipHide(); }
   onResize() { if (DS().ui.tab === 'stats') { clearTimeout(this._rz); this._rz = setTimeout(() => this.render(), 200); } }
-  setTab(t) { DS().ui.tab = t; SG.saveSoon(); this.render(); }
+  setTab(t) { if (t === 'plan' && DS().ui.tab !== 'plan') { const p = activeProject(); if (p && p.plan) p.plan.tab = null; } DS().ui.tab = t; SG.saveSoon(); this.render(); }
 
   render() {
     const root = this.contentEl; const scroll = root.scrollTop; root.empty(); root.addClass('ds-root');

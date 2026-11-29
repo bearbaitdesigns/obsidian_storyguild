@@ -62,7 +62,7 @@ function onPlotCommit() {
   }
   for (const p of DS().projects) { const n = linkedNovel(p); if (n && n.title && n.title !== p.title) { p.title = n.title; changed = true; } }
   if (changed) SG.saveSoon();
-  SG.refreshDraftsmith();
+  SG.refreshDraftsmithSoon();
 }
 
 /* ---------- Worldkeeper novel settings ⇄ current book ---------- */

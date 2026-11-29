@@ -136,6 +136,34 @@ pw = patch(pw, 'pw:cell-cache-clear', `    this.svgEl = svg('svg', { class: 'pw-
     grid.appendChild(this.svgEl);`, `    this._cellCache = null;
     this.svgEl = svg('svg', { class: 'pw-svg' });
     grid.appendChild(this.svgEl);`);
+// Speed: while the board draws, look chapters, cards and incoming links up in maps built once, instead of
+// searching the whole novel for every card (that made big boards slow: every redraw was cards × cards).
+pw = patch(pw, 'pw:memo-def', `const PART_COLORS = [`, `const PWM = {
+  on: false, _c: new WeakMap(), _b: new WeakMap(), _i: new WeakMap(), _inc: null,
+  start() { this.on = true; this._c = new WeakMap(); this._b = new WeakMap(); this._i = new WeakMap(); this._inc = null; },
+  stop() { this.on = false; this._c = new WeakMap(); this._b = new WeakMap(); this._i = new WeakMap(); this._inc = null; },
+  chap(n) { let m = this._c.get(n); if (!m) { m = new Map((n.chapters || []).map((c) => [c.id, c])); this._c.set(n, m); } return m; },
+  idx(n) { let m = this._i.get(n); if (!m) { m = new Map((n.chapters || []).map((c, i) => [c.id, i])); this._i.set(n, m); } return m; },
+  beat(n) { let m = this._b.get(n); if (!m) { m = new Map(n.beats.map((b) => [b.id, b])); this._b.set(n, m); } return m; },
+  incoming(novels, n, beatId) {
+    if (!this._inc || this._inc.novels !== novels) { const map = new Map(); for (const nv of novels) for (const b of nv.beats) for (const inf of b.influences) { const k = (inf.novel || nv.id) + '|' + inf.to; if (!map.has(k)) map.set(k, []); map.get(k).push({ from: b, fromNovel: nv, note: inf.note }); } this._inc = { novels, map }; }
+    return (this._inc.map.get(n.id + '|' + beatId) || []).slice();
+  },
+};
+const PART_COLORS = [`);
+pw = patch(pw, 'pw:memo-chapter', `  chapter: (n, id) => (n.chapters || []).find(c => c.id === id) || null,`, `  chapter: (n, id) => (PWM.on ? PWM.chap(n).get(id) : (n.chapters || []).find(c => c.id === id)) || null,`);
+pw = patch(pw, 'pw:memo-beat', `  beat: (n, id) => n.beats.find(b => b.id === id) || null,`, `  beat: (n, id) => (PWM.on ? PWM.beat(n).get(id) : n.beats.find(b => b.id === id)) || null,`);
+pw = patch(pw, 'pw:memo-index', `  chapterIndex: (n, id) => (n.chapters || []).findIndex(c => c.id === id),`, `  chapterIndex: (n, id) => { if (PWM.on) { const i = PWM.idx(n).get(id); return i == null ? -1 : i; } return (n.chapters || []).findIndex(c => c.id === id); },`);
+pw = patch(pw, 'pw:memo-incoming', `  incoming(novels, n, beatId) {
+    const out = [];`, `  incoming(novels, n, beatId) {
+    if (PWM.on) return PWM.incoming(novels, n, beatId);
+    const out = [];`);
+pw = patch(pw, 'pw:memo-render', `  render() {
+    const root = this.contentEl;
+    const keep = {`, `  render() { PWM.start(); try { return this._renderBoard(); } finally { PWM.stop(); } }
+  _renderBoard() {
+    const root = this.contentEl;
+    const keep = {`);
 // Modes: Board, Outline, Draft plot (a scratch canvas, see src/47-draftplot.js); phones get a one-chapter-at-a-time board.
 pw = patch(pw, 'pw:modes', `    if (this.ui.mode === 'outline') this.renderOutline(main, n);
     else this.renderBoard(main, n);

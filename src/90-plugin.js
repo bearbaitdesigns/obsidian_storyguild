@@ -57,6 +57,8 @@ class StoryguildPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('create', (f) => { if (isChapterFile(f)) this.refreshDraftsmithSoon(); }));
     this.registerEvent(this.app.vault.on('delete', (f) => { if (f instanceof TFile && this.wordCache.delete(f.path)) this.refreshDraftsmithSoon(); }));
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.onRename(f, old)));
+    const catchUp = () => { for (const l of this.app.workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView && l.view._stale) { const ce = l.view.containerEl; if (!ce || typeof ce.isShown !== 'function' || ce.isShown()) { l.view._stale = false; l.view.render(); } } };
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => setTimeout(catchUp, 30))); this.registerEvent(this.app.workspace.on('layout-change', () => setTimeout(catchUp, 30)));
 
     this.app.workspace.onLayoutReady(() => this.startup().catch((e) => { console.error('Storyguild startup', e); notice('Storyguild: ' + e.message); }));
   }
@@ -120,7 +122,8 @@ class StoryguildPlugin extends Plugin {
   saveSoon(ms = 400) { clearTimeout(this._saveT); this._saveT = setTimeout(() => { this._saveT = null; this.saveNow(); }, ms); }
   saveNow() { clearTimeout(this._saveT); this._saveT = null; this._saving = (this._saving || Promise.resolve()).then(() => this.saveData(this.data)).catch((e) => console.error('Storyguild save', e)); return this._saving; }
 
-  refreshDraftsmith() { for (const l of this.app.workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView) { l.view.render(); if (l.updateHeader) l.updateHeader(); } }
+  /** Redraw Draftsmith. A hidden Draftsmith (another tab in front) only notes that it needs a redraw, and does it when shown. */
+  refreshDraftsmith() { for (const l of this.app.workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView) { const ce = l.view.containerEl; if (ce && typeof ce.isShown === 'function' && !ce.isShown()) { l.view._stale = true; continue; } l.view._stale = false; l.view.render(); if (l.updateHeader) l.updateHeader(); } }
   refreshDraftsmithSoon() { clearTimeout(this._timers.__ds); this._timers.__ds = setTimeout(() => this.refreshDraftsmith(), 300); }
   refreshAll() { this.refreshDraftsmithSoon(); if (HOST.world) HOST.world.refreshSoon(150); if (HOST.plot) HOST.plot.refreshViewsSoon(); }
 

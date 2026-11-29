@@ -682,6 +682,21 @@ body.sg-phone { --sg-sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0p
 .sg-phone .ds-plan-ch { max-width: 100%; }
 .sg-phone .ds-plan-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .sg-phone .ds-plan-nav button { flex: none; }
+.ds-plan-nav { align-items: center; }
+.ds-plan-nav-gap { flex: 1 1 auto; }
+.ds-plan-nav .ds-plan-choose, .ds-plan-nav .ds-plan-pw { border-radius: 8px; }
+.ds-plan-stats { margin-bottom: 12px; align-items: stretch; }
+.ds-plan-stats .ds-stat { height: auto; min-height: 0; overflow: visible; justify-content: flex-start; }
+.ds-plan-stats .ds-stat span, .ds-plan-stats .ds-stat small { display: block; line-height: 1.35; }
+.ds-plan-pw-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 14px; }
+.ds-plan-pw-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: 8px; }
+.ds-plan-pw-row small { margin-left: auto; }
+.sg-phone .ds-plan-nav-gap { display: none; }
+.ds-plan-navbar { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.ds-plan-navbar .ds-plan-nav { margin-bottom: 0; flex: 1 1 auto; }
+.ds-plan-navbar .ds-plan-nav-right { flex: 0 0 auto; justify-content: flex-end; }
+.sg-phone .ds-plan-navbar { flex-direction: column; align-items: stretch; gap: 6px; }
+.sg-phone .ds-plan-navbar .ds-plan-nav-right { justify-content: flex-start; }
 
 /* ---- Worldkeeper ---- */
 /* ==========================================================================

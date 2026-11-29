@@ -101,12 +101,14 @@ const planTarget = (p, pct) => (p.targetWords ? `~${fmtN(Math.round((p.targetWor
 
 /* ---------- the tab ---------- */
 function renderPlan(view, p, body) {
-  const P = planOf(p); const on = P.on; const tab = P.tab && (P.tab === 'overview' || P.tab === 'toolkit' || on.includes(P.tab)) ? P.tab : on.length ? 'overview' : 'toolkit';
-  const go = (t) => { P.tab = t; SG.saveSoon(); view.render(); };
-  put(body, el('div', { class: 'ds-plan-nav' },
-    el('button', { class: tab === 'toolkit' ? 'is-on' : '', onclick: () => go('toolkit') }, '🧰 Choose methods'),
+  const P = planOf(p); const on = P.on; const want = P.tab; // P.tab lasts only while Draftsmith is open on this tab: the Plan tab always opens on the Overview
+  const tab = want && (want === 'overview' || want === 'toolkit' || on.includes(want)) ? want : on.length ? 'overview' : 'toolkit';
+  const go = (t) => { P.tab = t; view.render(); };
+  put(body, el('div', { class: 'ds-plan-navbar' }, el('div', { class: 'ds-plan-nav' },
     on.length ? el('button', { class: tab === 'overview' ? 'is-on' : '', onclick: () => go('overview') }, '🗺 Overview') : null,
-    on.map((id) => { const m = planMethod(id); return el('button', { class: tab === id ? 'is-on' : '', onclick: () => go(id) }, `${m.icon} ${m.name}`); })));
+    on.map((id) => { const m = planMethod(id); return el('button', { class: tab === id ? 'is-on' : '', onclick: () => go(id) }, `${m.icon} ${m.name}`); })),
+    el('div', { class: 'ds-plan-nav ds-plan-nav-right' }, on.length ? el('button', { class: 'ds-plan-pw', title: 'Put beats and scenes on the Plot Weaver board', onclick: () => new PlanToPlotModal(view, p).open() }, '🧵 Save to Plot Weaver') : null,
+    el('button', { class: 'ds-plan-choose' + (tab === 'toolkit' ? ' is-on' : ''), onclick: () => go('toolkit') }, '🧰 Choose methods'))));
   if (tab === 'toolkit') return planToolkit(view, p, body);
   if (tab === 'overview') return planOverview(view, p, body);
   const m = planMethod(tab);
@@ -158,6 +160,63 @@ function planOverview(view, p, body) {
   put(body, card('The book in brief', el('div', { class: 'ds-plan-brief' },
     el('div', {}, el('small', {}, 'In one sentence'), el('p', {}, one || '—')), el('div', {}, el('small', {}, 'Theme'), el('p', {}, idea || '—')),
     el('div', {}, el('small', {}, 'Target length'), el('p', {}, p.targetWords ? `${fmtN(p.targetWords)} words` : 'Set a target in Book details to see word positions for each beat.')))));
+}
+
+/* ---------- saving the plan to Plot Weaver ---------- */
+/** what the plan can put on the board: every structure's written beats, and the scenes */
+function planSources(p) {
+  const P = planOf(p); const out = [];
+  for (const id of P.on) {
+    const m = planMethod(id); const v = P.v[id] || {};
+    if (m.beats) { const items = m.beats.map(([k, name, a]) => ({ key: k, obj: (v.b || {})[k], label: name, pct: a })).filter((x) => x.obj && String(x.obj.t || '').trim()).map((x) => ({ obj: x.obj, pct: x.pct, name: x.label, text: x.obj.t, ch: x.obj.ch }));
+      if (items.length) out.push({ id, name: m.name, icon: m.icon, items, what: 'beat' }); }
+    if (id === 'fff' && (v.pairs || []).length) out.push({ id, name: m.name, icon: m.icon, what: 'scene', items: v.pairs.map((x, i) => ({ obj: x, name: x.title || `Scene ${i + 1}`, pov: x.pov, ch: x.ch, text: [x.goal && `Goal: ${x.goal}`, x.conflict && `Conflict: ${x.conflict}`, x.outcome && `Outcome: ${x.outcome}`, x.setback && `Setback: ${x.setback}`, x.decision && `Next: ${x.decision}`].filter(Boolean).join('\n') })) });
+  }
+  const sc = (P.v.scenes || {}).rows || []; if (sc.length && (P.on.includes('scenes') || P.on.includes('snowflake'))) out.push({ id: 'scenes', name: 'Scene list', icon: '🎬', what: 'scene', items: sc.map((r, i) => ({ obj: r, name: r.title || `Scene ${i + 1}`, pov: r.pov, ch: r.ch, text: [r.goal && `Goal: ${r.goal}`, r.conflict && `Conflict: ${r.conflict}`, r.outcome && `Outcome: ${r.outcome}`, r.desc].filter(Boolean).join('\n') })) });
+  return out;
+}
+class PlanToPlotModal extends Modal {
+  constructor(view, p) { super(SG.app); this.view = view; this.p = p; this.pick = null; this.lane = 'each'; this.place = 'board'; }
+  onOpen() { this.draw(); }
+  draw() {
+    const c = this.contentEl; c.empty(); c.addClass('ds-modal', 'ds-plan-pwm'); this.titleEl.setText('Save the plan to Plot Weaver');
+    const p = this.p; if (!HOST.plot) { put(c, el('p', {}, 'The Plot Weaver section is turned off in Storyguild’s settings.')); return; }
+    let n = linkedNovel(p);
+    if (!n) { put(c, el('p', {}, `“${p.title}” isn’t linked to a Plot Weaver novel yet.`), el('div', { class: 'ds-row' }, btn('Create one for this book', () => { const nv = PlotWeaverModule.internals.makeNovel(p.title); HOST.plot.addNovel(nv); p.pwNovelId = nv.id; SG.saveSoon(); this.draw(); }, 'mod-cta'), el('span', { class: 'ds-hint' }, 'or link one in Book details.'))); return; }
+    const src = planSources(p); if (!src.length) { put(c, el('p', {}, 'Nothing to save yet: write some beats, or add scenes in a scene list or the Fantasy Fiction Formula.')); return; }
+    this.pick = this.pick || new Set(src.map((x) => x.id));
+    put(c, el('p', { class: 'ds-hint' }, `Cards go to “${n.title}”. Saving again updates the cards it made before instead of adding copies, so save whenever you’re ready.`));
+    put(c, el('div', { class: 'ds-plan-pw-list' }, src.map((x) => { const cb = el('input', { type: 'checkbox', checked: this.pick.has(x.id) }); cb.addEventListener('change', () => { if (cb.checked) this.pick.add(x.id); else this.pick.delete(x.id); });
+      const saved = x.items.filter((it) => it.obj.pw && n.beats.some((b) => b.id === it.obj.pw)).length;
+      return el('label', { class: 'ds-plan-pw-row' }, cb, el('span', {}, `${x.icon} ${x.name}`), el('small', { class: 'ds-hint' }, `${x.items.length} ${x.what}${x.items.length === 1 ? '' : 's'}${saved ? ` · ${saved} already on the board` : ''}`)); })));
+    const lane = el('select', { class: 'dropdown' }, el('option', { value: 'each', selected: this.lane === 'each' }, 'A new plotline for each method'), n.plotlines.filter((pl) => !pl.archived).map((pl) => el('option', { value: pl.id, selected: this.lane === pl.id }, pl.name))); lane.addEventListener('change', () => { this.lane = lane.value; });
+    const place = el('select', { class: 'dropdown' }, el('option', { value: 'board', selected: this.place === 'board' }, 'On the board, in their chapters'), el('option', { value: 'shelf', selected: this.place === 'shelf' }, 'As ideas on the shelf (Unplaced)')); place.addEventListener('change', () => { this.place = place.value; });
+    put(c, planField('Plotline', lane), planField('Where', place, 'Beats and scenes linked to a chapter go to that chapter’s column (if the chapter is on the board); the rest wait under “No chapter yet”.'),
+      el('div', { class: 'ds-row' }, btn('Save to Plot Weaver', () => this.save(), 'mod-cta'), btn('Cancel', () => this.close())));
+  }
+  save() {
+    const p = this.p; const n = linkedNovel(p); if (!n) return; const { makeBeat } = PlotWeaverModule.internals; const K = DSS().keys;
+    const pwCh = (path) => { if (!path) return null; const f = app().vault.getAbstractFileByPath(path); if (!(f instanceof TFile)) return null; const id = fmOf(f)[K.pwChapter]; return id && n.chapters.some((c) => c.id === String(id)) ? String(id) : null; };
+    const laneFor = (x) => { if (this.lane !== 'each') return this.lane; const name = `Plan · ${x.name}`; let pl = n.plotlines.find((l) => l.name === name);
+      if (!pl) { const used = n.plotlines.map((l) => l.color); const PAL = ['#4f8fd6', '#d9534f', '#5cb85c', '#e0a030', '#9b6ad6', '#3fb6b2', '#d97a3f', '#c05c8a', '#7a8b99']; pl = { id: uid(), name, color: PAL.find((c) => !used.includes(c)) || PAL[n.plotlines.length % PAL.length], description: `Saved from the Draftsmith plan (${x.name}).`, archived: false, collapsed: false }; n.plotlines.push(pl); }
+      return pl.id; };
+    let made = 0, updated = 0;
+    for (const x of planSources(p).filter((s) => this.pick.has(s.id))) {
+      const lid = laneFor(x);
+      x.items.forEach((it, i) => {
+        const first = String(it.text || '').split('\n')[0].trim(); const title = x.what === 'beat' ? it.name : it.name; const summary = x.what === 'beat' ? `${x.name} · ${it.name} (${it.pct}%)\n${it.text}` : it.text;
+        const ch = this.place === 'board' ? pwCh(it.ch) : null; const pov = it.pov ? (n.povs || []).find((v) => String(v.name || '').toLowerCase() === String(it.pov).toLowerCase()) : null;
+        const fields = { title: title.slice(0, 80) || first.slice(0, 80) || 'Untitled', summary, plotlineId: lid, chapterId: ch, staged: this.place === 'board' && !ch, status: 'active', order: x.what === 'beat' ? it.pct * 10 + i : i };
+        if (pov) fields.povId = pov.id;
+        const old = it.obj.pw && n.beats.find((b) => b.id === it.obj.pw);
+        if (old) { Object.assign(old, fields); updated++; } else { const b = makeBeat(fields); n.beats.push(b); it.obj.pw = b.id; made++; }
+      });
+    }
+    HOST.plot.data.activeNovelId = n.id; HOST.plot.commit(); SG.saveSoon(); this.close();
+    const nt = new Notice('', 8000); const frag = document.createDocumentFragment(); frag.append(`Plot Weaver: ${made} card${made === 1 ? '' : 's'} added${updated ? `, ${updated} updated` : ''}. `);
+    const a = document.createElement('a'); a.textContent = 'Open the board'; a.href = '#'; a.addEventListener('click', (e) => { e.preventDefault(); HOST.plot.openBoard(n.id); }); frag.append(a); nt.setMessage(frag);
+  }
+  onClose() { this.contentEl.empty(); }
 }
 
 /* ---------- beat sheets (every structure) ---------- */

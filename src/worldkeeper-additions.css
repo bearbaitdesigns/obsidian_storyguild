@@ -48,6 +48,11 @@
 .sg-phone .wk .cl-table input, .sg-phone .wk .cl-table select { min-height: 34px; }
 .sg-phone .wk .cl-tools input { flex-basis: 100%; min-width: 0; }
 /* pantheon gods */
+/* Pantheon: gods in 4 columns (fewer on narrow panes, 1 on phones) */
+.wk .pn-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wk .pn-god { min-width: 0; }
+.wk .pn-god .pn-name { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .wk .pn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sg-phone .wk .pn-grid { grid-template-columns: minmax(0, 1fr); }
 .sg-phone .wk .pn-top { flex-wrap: wrap; }
 .sg-phone .wk .mg-rule input { padding-right: 30px; }

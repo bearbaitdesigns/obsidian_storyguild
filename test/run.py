@@ -705,6 +705,21 @@ async def main():
           return { label, path: f && f.path, type: fm.type, role: fm.role || null, species: fm.species, from: mod.from, create: mod.create }; }""")
         print('15r. new demon:', json.dumps(r, ensure_ascii=False))
         assert r['path'] == 'World/Infernal/Demons/Vaszh.md' and r['type'] == 'fiend' and not r['role'] and r['from'][0] == 'fiend' and 'role' not in r['create'], r
+        # 15s. two-way relationships: A → B as Parent gives B → A as Child; changes and removals follow; start-up fills missing reverses
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const F = (n) => app.vault.getAbstractFileByPath(n); const rel = (n) => (app.metadataCache.getFileCache(F(n)).frontmatter || {}).relationships || null;
+          for (const n of ['Alda', 'Bren', 'Cass', 'Dov']) await app.vault.create('Story/Characters/' + n + '.md', '---\\ntype: character\\n---\\n'); await app.vault.create('Story/Gods/Ostra.md', '---\\ntype: god\\n---\\n'); await W(400);
+          const set = async (n, list) => { await app.fileManager.processFrontMatter(F(n), (fm) => { if (list) fm.relationships = list; else delete fm.relationships; }); await W(700); };
+          await set('Story/Characters/Alda.md', [{ name: '[[Bren]]', type: 'Parent' }]); const b1 = rel('Story/Characters/Bren.md');
+          await set('Story/Characters/Alda.md', [{ name: '[[Bren]]', type: 'Mentor' }]); const b2 = rel('Story/Characters/Bren.md');
+          await set('Story/Characters/Alda.md', [{ name: '[[Bren]]', type: 'Mentor' }, { name: '[[Ostra]]', type: 'Worshipper' }, { name: '[[Cass]]', type: 'Friend' }]); const o = rel('Story/Gods/Ostra.md'); const c = rel('Story/Characters/Cass.md');
+          await set('Story/Characters/Alda.md', [{ name: '[[Ostra]]', type: 'Worshipper' }, { name: '[[Cass]]', type: 'Friend' }]); const b3 = rel('Story/Characters/Bren.md');
+          await app.vault.modify(F('Story/Characters/Dov.md'), '---\\ntype: character\\nrelationships:\\n  - {"name": "[[Ostra]]", "type": "Sibling"}\\n---\\n'); await W(500);
+          await app.vault.create('Story/Characters/Eira.md', '---\\ntype: character\\nrelationships:\\n  - {"name": "[[Cass]]", "type": "Parent"}\\n---\\n'); await W(500); const before = rel('Story/Characters/Cass.md').length;
+          const filled = await SGP.api.relBackfill(); await W(400); const o2 = rel('Story/Gods/Ostra.md'); const c2 = rel('Story/Characters/Cass.md');
+          return { b1, b2, o, c, b3, filled, o2, before, c2, alda: rel('Story/Characters/Alda.md') }; }""")
+        print('15s. two-way relationships:', json.dumps(r, ensure_ascii=False))
+        assert r['b1'] == [{'name': '[[Alda]]', 'type': 'Child'}] and r['b2'] == [{'name': '[[Alda]]', 'type': 'Student'}] and r['o'] is None and r['c'] == [{'name': '[[Alda]]', 'type': 'Friend'}] and not r['b3'], r
+        assert r['filled'] >= 1 and {'name': '[[Dov]]', 'type': 'Sibling'} in r['o2'] and r['before'] == 1 and {'name': '[[Eira]]', 'type': 'Child'} in r['c2'] and len(r['alda']) == 2, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

@@ -39,7 +39,7 @@ async ({ jpg }) => {
   const wk = { novel: { title: 'The Salt Lantern', series: 'Tidebound, Book 1', genre: ['Fantasy', 'Gaslamp'], audience: 'Adult', logline: 'A lamplighter must relight a drowned city.', synopsis: 'Mara inherits her father’s keys and debts.', goal: 95000, deadline: '2026-12-31', stage: 'Second draft', manualWords: 0, banner: '', milestones: [
       { id: 'm1', name: 'First draft', kind: 'Drafting', status: 'done', due: '2025-11-30', progress: 0, readers: [] },
       { id: 'm2', name: 'Beta readers', kind: 'Beta readers', status: 'active', due: '2026-12-10', start: '2026-10-20', progress: 0, readers: [{ name: 'Maeve O’Connell', status: 2 }, { name: 'Dev Kapoor', status: 1 }] } ] },
-    types: { character: { text: [{ key: 'alias', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }] } },
+    types: { character: { text: [{ key: 'alias', label: 'Alias' }, { key: 'occupation', label: 'Occupation', tile: true }] }, demon: { modules: [{ ref: 'Individuals', icon: '👹', from: 'character', via: 'species', create: { role: 'Demon', binding: 'Free' } }, 'linked'] }, fiend: { folder: 'World/Infernal/Demons', nested: 'World/Infernal/Demons' } },
     plotweaver: { enabled: true, novel: 'The Salt Lantern' }, todoFile: 'Worldkeeper/To-do.md', history: Object.fromEntries(Array.from({ length: 40 }, (_, i) => { const d = new Date(Date.now() - (40 - i) * 864e5); return [d.toISOString().slice(0, 10), 20 + i * 3 + (i % 5 ? 0 : 6)]; })) };
   const pw = { novels: [{ id: 'n1', title: 'The Salt Lantern', plotlines: [{ id: 'pl1', name: 'Mara’s Vow', color: '#a882ff' }, { id: 'pl2', name: 'The Smugglers', color: '#e0b04f' }], povs: [{ id: 'pv1', name: 'Mara' }, { id: 'pv2', name: 'Teodor' }],
       chapters: [{ id: 'plan', title: 'Planning', kind: 'planning' }, { id: 'c1', title: 'Low Water', kind: 'chapter' }, { id: 'c2', title: 'Saltglass', kind: 'chapter' }, { id: 'c3', title: 'Spring Tide', kind: 'epilogue' }],
@@ -692,6 +692,19 @@ async def main():
           return { items: items.slice(0, 40), targets, charDefault: SGP.sections.world.settings.types.character.relTargets || null }; }""")
         print('15q. god relationships:', json.dumps(r, ensure_ascii=False)[:400])
         assert any(x.startswith('Mirra') and 'God' in x for x in r['items']) and not any(x.startswith('Solen') for x in r['items']) and any('Character' in x for x in r['items']) and r['targets'] == ['god', 'character'], r
+        # 15r. a demon species' "+ New demon" makes a Demon sheet in the Demon folder from settings (even with an old saved layout)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
+          await app.vault.create('Story/Species/Ashborn.md', '---\\ntype: demon\\n---\\n```worldkeeper\\n```\\n'); await W(300);
+          const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
+          await app.codeblocks['worldkeeper']('', inner, { sourcePath: 'Story/Species/Ashborn.md', addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500);
+          [...wrap.querySelectorAll('.cs-tab')].find(x => /Individuals/.test(x.textContent)).click(); await W(400);
+          const btn = [...wrap.querySelectorAll('.cs-card-add')].find(x => /New/.test(x.textContent)); const label = btn.textContent; btn.click(); await W(200);
+          const inp = document.querySelector('.wk-modal-bg input'); inp.value = 'Vaszh'; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await W(700);
+          const f = app.vault.getMarkdownFiles().find(x => x.basename === 'Vaszh'); const fm = f ? app.metadataCache.getFileCache(f).frontmatter : {}; wrap.remove();
+          const mod = SGP.sections.world.settings.types.demon.modules[0];
+          return { label, path: f && f.path, type: fm.type, role: fm.role || null, species: fm.species, from: mod.from, create: mod.create }; }""")
+        print('15r. new demon:', json.dumps(r, ensure_ascii=False))
+        assert r['path'] == 'World/Infernal/Demons/Vaszh.md' and r['type'] == 'fiend' and not r['role'] and r['from'][0] == 'fiend' and 'role' not in r['create'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

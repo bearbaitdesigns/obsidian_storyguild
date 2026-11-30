@@ -131,6 +131,18 @@ wk = patch(wk, 'wk:rel-targets-setting', `      ap(root, head('Link fields', 'St
         ap(root, head('Relationships', 'Which templates “+ Add relationship” offers on this sheet.'), h('div', { class: 'st-card' }, row('Can link to', '', h('div', { class: 'st-targets' }, ...Object.keys(T()).map((x) => { const cb = h('input', { type: 'checkbox', checked: cur.includes(x) }); cb.addEventListener('change', () => { const now = arr(t.relTargets).length ? arr(t.relTargets) : ['character']; t.relTargets = cb.checked ? [...new Set([...now, x])] : now.filter((y) => y !== x); save(); }); return h('label', {}, cb, \`\${T()[x].icon} \${T()[x].label}\`); })))));
       }
       ap(root, head('Link fields', 'Store [[links]] in a property. Choose which templates the + picker offers.'));`);
+// Demons and gods are created as Demon / God sheets in their own folders (Settings › Templates), also for saved
+// template layouts from before those sheets existed: "Individuals" on a demon species, and demon/god link pickers.
+wk = patch(wk, 'wk:types-divine-sheets', `  s.types = types;
+  return s;`, `  for (const [id, t] of Object.entries(types)) {
+    if (!t) continue;
+    if (Array.isArray(t.modules)) t.modules = t.modules.map((m) => { if (!m || typeof m !== 'object' || !m.create) return m; const r = m.create.role; const sheet = r === 'Demon' ? 'fiend' : r === 'Deity' ? 'god' : null; if (!sheet || !types[sheet]) return m;
+      const from = [].concat(m.from || []); const create = Object.assign({}, m.create); delete create.role; return Object.assign({}, m, { from: [sheet, ...from.filter((x) => x !== sheet)], create }); });
+    if (Array.isArray(t.links)) t.links = t.links.map((l) => { const r = l && l.where && l.where.role; const sheet = r === 'Demon' ? 'fiend' : r === 'Deity' ? 'god' : null; if (!sheet || !types[sheet] || !Array.isArray(l.targets) || l.targets[0] === sheet) return l; return Object.assign({}, l, { targets: [sheet, ...l.targets.filter((x) => x !== sheet)] }); });
+  }
+  s.types = types;
+  return s;`);
+wk = patch(wk, 'wk:picker-create-sheet', `if (tid) target = await createNote(tid, v, lf.where || {}, { open: false });`, `if (tid) target = await createNote(tid, v, tid === 'character' ? (lf.where || {}) : {}, { open: false });`);
 // POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
 wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
   `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);

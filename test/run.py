@@ -680,6 +680,18 @@ async def main():
           return { banner: !!row, tiles, items, v }; }""")
         print('15p. banner value list:', json.dumps(r, ensure_ascii=False))
         assert r['banner'] and 'Gender' not in r['tiles'] and 'Role' in r['tiles'] and r['items'][:3] == ['Gender', 'Female', 'Male'] and r['v'] == 'Female', r
+        # 15q. gods' Relationships can link to other gods (Settings › Templates › God › Relationships)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
+          await app.vault.create('Story/Gods/Solen.md', '---\\ntype: god\\n---\\n```worldkeeper\\n```\\n'); await app.vault.create('Story/Gods/Mirra.md', '---\\ntype: god\\n---\\n'); await W(300);
+          const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
+          await app.codeblocks['worldkeeper']('', inner, { sourcePath: 'Story/Gods/Solen.md', addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500);
+          [...wrap.querySelectorAll('.cs-tab')].find(x => /Relationships/.test(x.textContent)).click(); await W(400);
+          [...wrap.querySelectorAll('.cs-card-add')].find(x => /relationship/.test(x.textContent)).click(); await W(300);
+          const items = [...document.querySelectorAll('.wk-sg-list > *')].map(x => x.textContent); document.querySelectorAll('.wk-modal-bg').forEach(e => e.remove());
+          const targets = SGP.sections.world.settings.types.god.relTargets; wrap.remove();
+          return { items: items.slice(0, 40), targets, charDefault: SGP.sections.world.settings.types.character.relTargets || null }; }""")
+        print('15q. god relationships:', json.dumps(r, ensure_ascii=False)[:400])
+        assert any(x.startswith('Mirra') and 'God' in x for x in r['items']) and not any(x.startswith('Solen') for x in r['items']) and any('Character' in x for x in r['items']) and r['targets'] == ['god', 'character'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

@@ -629,6 +629,31 @@ async def main():
           return { moved, aliases: fm.aliases, hasAlias: 'alias' in fm, aka, key, after: fm2.aliases, aliasBack: 'alias' in fm2 }; }""")
         print('15k. aliases:', json.dumps(r, ensure_ascii=False))
         assert r['moved'] >= 1 and r['aliases'] == ['Hask', 'oren', 'The Ferryman'] and not r['hasAlias'] and r['aka'] == ['Hask', 'oren', 'The Ferryman'] and r['key'][0] == 'aliases' and 'alias' not in r['key'] and r['after'] == ['Hask', 'oren', 'The Ferryman', 'Old Oren'] and not r['aliasBack'], r
+        # 15m. Arc tab after Details for Primary/Protagonist/Tertiary characters; saved as a readable tab block
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
+          await app.vault.create('Story/Characters/Side Kick.md', '---\\ntype: character\\nrole: Secondary\\n---\\n```worldkeeper\\n```\\n'); await app.vault.create('Story/Characters/Prota.md', '---\\ntype: character\\nrole: Protagonist\\n---\\n```worldkeeper\\n```\\n'); await W(300);
+          const sheet = async (path) => { document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove()); const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
+            await app.codeblocks['worldkeeper']('', inner, { sourcePath: path, addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500); return wrap; };
+          let w = await sheet('Story/Characters/Side Kick.md'); const side = [...w.querySelectorAll('.cs-tab')].map(x => x.textContent);
+          w = await sheet('Story/Characters/Prota.md'); const tabs = [...w.querySelectorAll('.cs-tab')].map(x => x.textContent.replace(/\\d+$/, ''));
+          [...w.querySelectorAll('.cs-tab')].find(x => x.textContent.includes('Arc')).click(); await W(600);
+          const panel = w.querySelector('.cs-arc'); const beats = w.querySelectorAll('.cs-arc-beat').length;
+          [...w.querySelectorAll('.cs-arc-type')].find(b => b.dataset.t === 'Positive change').click(); await W(300);
+          const lie = [...w.querySelectorAll('.cs-arc-field')].find(x => x.textContent.startsWith('The lie')).querySelector('textarea'); lie.value = 'Nobody comes back for her.'; lie.dispatchEvent(new Event('input')); lie.dispatchEvent(new Event('blur')); await W(400);
+          const txt = app.vault.text.get('Story/Characters/Prota.md'); w.remove();
+          return { side, tabs, panel: !!panel, beats, saved: txt.includes('> [!wk-tab] Arc') && txt.includes('> Arc type: Positive change') && txt.includes('> ### The lie they believe') && txt.includes('> Nobody comes back for her.') }; }""")
+        print('15m. arc:', json.dumps(r, ensure_ascii=False))
+        assert not any('Arc' in x for x in r['side']) and r['tabs'][r['tabs'].index('📑Details') + 1] == '🌀Arc' and r['panel'] and r['beats'] == 9 and r['saved'], r
+        # 15n. Plan › Character arcs shows the sheet's Arc tab for characters with a sheet; old Plan answers move onto the sheet
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const p = SGP.data.manuscript.projects[0]; const v = app.workspace.getLeavesOfType('storyguild-draftsmith')[0].view;
+          p.plan.on = [...new Set([...p.plan.on, 'arcs'])]; p.plan.v.arcs = { list: [{ id: 'x1', name: 'Prota' }, { id: 'x2', name: 'Mara Vell', type: 'negative', ghost: 'Her father drowned at the ninth lantern.', change: 'Keeper of the whole harbour.' }, { id: 'x3', name: 'Nobody Here', lie: 'kept in the plan' }] };
+          v.setTab('plan'); p.plan.tab = 'arcs'; v.render(); await W(1200);
+          const boxes = [...document.querySelectorAll('.ds-plan-arcbox')]; const lie0 = boxes[0] && [...boxes[0].querySelectorAll('.cs-arc-field')].find(x => x.textContent.startsWith('The lie')).querySelector('textarea').value;
+          const mara = app.vault.text.get('Story/Characters/Mara Vell.md'); const addBtn = ([...document.querySelectorAll('.ds-root button')].find(b => b.textContent.includes('Add characters with an Arc tab')) || {}).textContent || '';
+          const g1 = boxes[1] && [...boxes[1].querySelectorAll('.cs-arc-field')].find(x => x.textContent.startsWith('Ghost')).querySelector('textarea'); if (g1) { g1.value = 'Edited in the Plan.'; g1.dispatchEvent(new Event('input')); g1.dispatchEvent(new Event('blur')); } await W(400);
+          return { boxes: boxes.length, lie0, adopted: mara.includes('> Her father drowned at the ninth lantern.') && mara.includes('> Keeper of the whole harbour.') && mara.includes('> Arc type: Negative: fall'), planCleared: !('ghost' in p.plan.v.arcs.list[1]), plainKept: p.plan.v.arcs.list[2].lie, addBtn, edited: app.vault.text.get('Story/Characters/Mara Vell.md').includes('> Edited in the Plan.') }; }""")
+        print('15n. plan arcs:', json.dumps(r, ensure_ascii=False))
+        assert r['boxes'] == 2 and r['lie0'] == 'Nobody comes back for her.' and r['adopted'] and r['planCleared'] and r['plainKept'] == 'kept in the plan' and r['edited'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

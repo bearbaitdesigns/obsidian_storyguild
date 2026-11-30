@@ -125,7 +125,7 @@ function renderPlan(view, p, body) {
   else ({ snowflake: planSnowflake, multipov: planMultiPov, fff: planFFF, storygrid: planStoryGrid, logline: planLogline, theme: planTheme, arcs: planArcs, scenes: planScenes, mice: planMice, brainstorm: planBrainstorm })[m.id](view, p, body);
   const sendable = m.beats || ['fff', 'scenes', 'snowflake', 'multipov'].includes(m.id);
   put(body, el('div', { class: 'ds-plan-foot' }, sendable ? [btn('🧵 Save to Plot Weaver', () => new PlanToPlotModal(view, p, m.id === 'snowflake' ? 'scenes' : m.id).open(), 'mod-cta'), el('span', { class: 'ds-hint' }, 'Puts this method’s beats or scenes on the Plot Weaver board. Save again any time: cards it made before are updated, not copied.')]
-    : el('span', { class: 'ds-hint' }, 'This tool’s answers stay in your plan; beats and scenes are what go to Plot Weaver.')));
+    : el('span', { class: 'ds-hint' }, m.id === 'arcs' ? 'Arcs of characters with a sheet are saved on the sheet (Arc tab); beats and scenes are what go to Plot Weaver.' : 'This tool’s answers stay in your plan; beats and scenes are what go to Plot Weaver.')));
 }
 function planOpenBoard(p) {
   if (!HOST.plot) { notice('The Plot Weaver section is turned off in Storyguild’s settings.'); return; }
@@ -502,10 +502,24 @@ function planTheme(view, p, body) {
 function planArcs(view, p, body) {
   const v = planV(p, 'arcs'); v.list = v.list || [];
   const ARC = [['positive', 'Positive (lie → truth)'], ['flat', 'Flat (holds the truth, changes the world)'], ['negative', 'Negative (falls further into the lie)']];
-  put(body, planCharList(p), el('p', { class: 'ds-hint' }, 'A character’s arc runs from the lie they believe to the truth they learn (or refuse). After K. M. Weiland’s character arc model.'));
+  const api = typeof wkTabs === 'function' ? wkTabs() : null;
+  const top = el('div', { class: 'ds-row ds-wrap' }, el('p', { class: 'ds-hint ds-grow' }, 'A character’s arc runs from the lie they believe to the truth they learn (or refuse). After K. M. Weiland’s character arc model. ' + (api ? 'Arcs for characters with a Worldkeeper sheet are the same as the Arc tab on their sheet: change one and the other follows.' : '')));
+  put(body, planCharList(p), top);
+  if (api) arcCharacters().then((fs) => { const have = new Set(v.list.map((c) => { const f = c.name && characterByName(c.name); return f ? f.path : ''; })); const miss = fs.filter((f) => !have.has(f.path));
+    if (miss.length) put(top, btn(`🌀 Add characters with an Arc tab (${miss.length})`, () => { for (const f of miss) v.list.push({ id: uid(), name: f.basename }); SG.saveSoon(); view.render(); }, 'ds-sm', miss.map((f) => f.basename).join(', '))); });
   v.list.forEach((c, i) => {
+    const f = api && c.name ? characterByName(c.name) : null;
+    const head = el('div', { class: 'ds-row ds-plan-archead' }, planInput(c, 'name', 'Character', 'ds-plan-chars'), f ? el('span', { class: 'ds-plan-arclink', title: `Saved on ${f.basename}’s sheet (Arc tab)` }, `🌀 ${f.basename}’s sheet`) : null, el('span', { class: 'ds-grow' }), c.name ? btn('Open sheet', () => planOpenChar(c.name), 'ds-sm') : null, btn('✕', () => { v.list.splice(i, 1); SG.saveSoon(); view.render(); }, 'clickable-icon ds-sm'));
+    head.querySelector('input').addEventListener('change', () => view.render());
+    if (f) {
+      const box = el('div', { class: 'wk ds-plan-arcbox' }, el('div', { class: 'ds-hint' }, 'Loading the arc…'));
+      put(body, card(head, box));
+      (async () => { if (!c.adopted && await arcAdoptPlan(f, c)) SG.saveSoon(); else if (!c.adopted) { c.adopted = true; SG.saveSoon(); } box.replaceChildren(); await renderArc(box, f, fmOf(f), api); })().catch((e) => { console.error(e); box.replaceChildren(el('div', { class: 'ds-hint' }, 'Couldn’t load this arc.')); });
+      return;
+    }
     const sel = el('select', { class: 'dropdown' }, ARC.map(([k, l]) => el('option', { value: k, selected: (c.type || 'positive') === k }, l))); sel.addEventListener('change', () => { c.type = sel.value; SG.saveSoon(); });
-    put(body, card(el('div', { class: 'ds-row' }, planInput(c, 'name', 'Character', 'ds-plan-chars'), sel, el('span', { class: 'ds-grow' }), btn('Open sheet', () => planOpenChar(c.name), 'ds-sm'), btn('✕', () => { v.list.splice(i, 1); SG.saveSoon(); view.render(); }, 'clickable-icon ds-sm')),
+    head.insertBefore(sel, head.children[1]);
+    put(body, card(head, c.name && api ? el('p', { class: 'ds-hint' }, `No character sheet for “${c.name}”. With one, this arc would live in its Arc tab.`) : null,
       el('div', { class: 'ds-plan-cols' }, [['ghost', 'Ghost (the wound in their past)'], ['lie', 'The lie they believe'], ['want', 'What they want'], ['need', 'What they need'], ['truth', 'The truth'], ['change', 'How it shows at the end']].map(([k, l]) => planField(l, planTA(c, k, '', 2))))));
   });
   put(body, btn('+ Character arc', () => { v.list.push({ id: uid(), type: 'positive' }); SG.saveSoon(); view.render(); }, 'mod-cta'));

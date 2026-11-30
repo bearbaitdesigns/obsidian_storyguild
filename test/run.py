@@ -720,6 +720,22 @@ async def main():
         print('15s. two-way relationships:', json.dumps(r, ensure_ascii=False))
         assert r['b1'] == [{'name': '[[Alda]]', 'type': 'Child'}] and r['b2'] == [{'name': '[[Alda]]', 'type': 'Student'}] and r['o'] is None and r['c'] == [{'name': '[[Alda]]', 'type': 'Friend'}] and not r['b3'], r
         assert r['filled'] >= 1 and {'name': '[[Dov]]', 'type': 'Sibling'} in r['o2'] and r['before'] == 1 and {'name': '[[Eira]]', 'type': 'Child'} in r['c2'] and len(r['alda']) == 2, r
+        # 15t. Worldkeeper Home is fed by Draftsmith: words, goal, deadline, today, streak, needed per day (live as chapters change)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const p = SGP.data.manuscript.projects[0];
+          p.targetWords = 50000; const dl = new Date(); dl.setDate(dl.getDate() + 9); p.deadline = dl.toISOString().slice(0, 10); SGP.saveSoon();
+          const kpis = async () => { document.querySelectorAll('.sg-home-test').forEach(e => e.remove()); const host = document.createElement('div'); host.className = 'sg-home-test'; document.body.append(host);
+            await app.codeblocks['worldkeeper-home']('', host, { sourcePath: '', addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500);
+            return Object.fromEntries([...host.querySelectorAll('.wk-kpi')].map(k => [k.querySelector('span').textContent, [k.querySelector('b').textContent, k.querySelector('small').textContent]])); };
+          const before = await kpis(); const st0 = SGP.api ? null : null;
+          const ch = app.vault.getMarkdownFiles().filter(f => (app.metadataCache.getFileCache(f).frontmatter || {}).chapter != null && f.path.includes(p.chaptersFolder || 'Chapters'))[0];
+          const txt = await app.vault.read(ch); await app.vault.modify(ch, txt + '\\n' + Array(300).fill('word').join(' ') + '\\n'); await W(2600);
+          const after = await kpis(); document.querySelectorAll('.sg-home-test').forEach(e => e.remove());
+          return { before, after, total: (await (async () => 0)()) }; }""")
+        print('15t. home from Draftsmith:', json.dumps(r, ensure_ascii=False))
+        n = lambda x: int(x.replace(',', '') or 0)
+        hb, ha = r['before'], r['after']
+        assert 'from Draftsmith' in hb['Words'][1] and 'of 50,000' in hb['Words'][1] and n(ha['Words'][0]) - n(hb['Words'][0]) == 300 and n(ha['Today'][0]) - n(hb['Today'][0]) == 300, r
+        assert 'days left' in ha['Needed per day'][1] and n(ha['Remaining'][0]) == 50000 - n(ha['Words'][0]), r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

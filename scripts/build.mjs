@@ -148,6 +148,27 @@ wk = patch(wk, 'wk:rel-pairs-default', `relationshipTypes: ['Ally', 'Rival', 'En
   relationshipPairs: ['Ally = Ally', 'Rival = Rival', 'Enemy = Enemy', 'Parent = Child', 'Sibling = Sibling', 'Partner = Partner', 'Mentor = Student', 'Friend = Friend', 'Master = Servant'],`);
 wk = patch(wk, 'wk:rel-pairs-setting', `if (this.type === 'character') ap(root, head('Relationships'), row('Relationship types', '', area(() => s.relationshipTypes.join('\\n'), (v) => { s.relationshipTypes = v; })));`, `if (['character', 'god', 'fiend'].includes(this.type)) ap(root, head('Relationship types', 'Shared by characters, demons and gods.'), row('Relationship types', '', area(() => s.relationshipTypes.join('\\n'), (v) => { s.relationshipTypes = v; })),
         row('Reverse types', 'One pair per line, like “Parent = Child” or “Friend = Friend”. When one note lists a relationship, the other note gets the reverse automatically. Types without a pair stay one-way.', area(() => (s.relationshipPairs || []).join('\\n'), (v) => { s.relationshipPairs = v; })));`);
+// Worldkeeper Home: words, goal, deadline, today, streak and the 14-day activity all come from the current Draftsmith book
+{ const a = wk.indexOf("  const words = HOST.sharedWords(usePW ? pw.words : Number(nv.manualWords) || 0);"), b = wk.indexOf("  let streak = 0; for (let i = activity.length - 1; i >= 0 && activity[i] > 0; i--) streak++;\n", a);
+  if (a < 0 || b < 0) throw new Error('Patch "wk:home-from-draftsmith" not found');
+  const end = b + "  let streak = 0; for (let i = activity.length - 1; i >= 0 && activity[i] > 0; i--) streak++;\n".length;
+  wk = wk.slice(0, a) + `  const bk = typeof HOST !== 'undefined' && HOST.bookStats ? HOST.bookStats() : null;
+  const today = todayISO();
+  const days = []; for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(d); }
+  const words = bk ? bk.words : usePW ? pw.words : Number(nv.manualWords) || 0;
+  const activity = bk ? bk.activity : (() => { const out = []; for (let i = 13; i >= 0; i--) out.push(0); return out; })();
+  const goal = (bk ? bk.goal : Number(nv.goal)) || 1; const pct = Math.min(100, Math.round((words / goal) * 100));
+  const dl = nv.deadline ? new Date(nv.deadline + 'T00:00:00') : null; const daysLeft = bk ? bk.daysLeft : dl ? Math.max(0, Math.ceil((dl - new Date(today + 'T00:00:00')) / 864e5)) : null;
+  const remain = Math.max(0, goal - words);
+  const streak = bk ? bk.streak : 0;
+` + wk.slice(end); }
+wk = patch(wk, 'wk:home-kpis', `    h('div', { class: 'wk-kpi' }, h('span', {}, 'Words'), h('b', {}, fmtN(words)), h('small', {}, \`of \${fmtN(goal)} · \${usePW ? 'from Plot Weaver' : 'manual'}\`)),
+    h('div', { class: 'wk-kpi' }, h('span', {}, 'Remaining'), h('b', {}, fmtN(remain)), h('small', {}, \`\${100 - pct}% to go\`)),
+    h('div', { class: 'wk-kpi' }, h('span', {}, 'Needed per day'), h('b', {}, daysLeft ? fmtN(Math.ceil(remain / Math.max(1, daysLeft))) : '—'), h('small', {}, dl ? 'to hit your deadline' : 'set a deadline in settings')),
+    h('div', { class: 'wk-kpi' }, h('span', {}, 'Today'), h('b', {}, fmtN(activity[activity.length - 1])), h('small', {}, \`avg \${fmtN(avg)}/day (14d)\`)),`, `    h('div', { class: 'wk-kpi' }, h('span', {}, 'Words'), h('b', {}, fmtN(words)), h('small', {}, \`of \${fmtN(goal)} · \${bk ? 'from Draftsmith' : usePW ? 'from Plot Weaver' : 'manual'}\`)),
+    h('div', { class: 'wk-kpi' }, h('span', {}, 'Remaining'), h('b', {}, fmtN(remain)), h('small', {}, \`\${100 - pct}% to go\`)),
+    h('div', { class: 'wk-kpi' }, h('span', {}, 'Needed per day'), h('b', {}, bk ? (bk.need == null ? '—' : fmtN(bk.need)) : daysLeft ? fmtN(Math.ceil(remain / Math.max(1, daysLeft))) : '—'), h('small', {}, bk ? (bk.need == null ? 'set a deadline in Draftsmith › Book details' : remain <= 0 ? 'goal reached' : bk.leftToday > 0 ? \`\${fmtN(bk.leftToday)} more today · \${bk.daysLeft} day\${bk.daysLeft === 1 ? '' : 's'} left\` : \`✓ today’s share done · \${bk.daysLeft} day\${bk.daysLeft === 1 ? '' : 's'} left\`) : dl ? 'to hit your deadline' : 'set a deadline in settings')),
+    h('div', { class: 'wk-kpi' }, h('span', {}, 'Today'), h('b', {}, fmtN(bk ? bk.today : activity[activity.length - 1])), h('small', {}, \`avg \${fmtN(avg)}/day (14d)\`)),`);
 // POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
 wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
   `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);
@@ -273,6 +294,9 @@ pw = patch(pw, 'pw:scroll-keep', `    if (this.boardScroller) { this.boardScroll
     if (this.outlineScroller && keep.ot) this.outlineScroller.scrollTop = keep.ot;
     if (this.shelfList && keep.st) this.shelfList.scrollTop = keep.st;`);
 // Modes: Board and Outline; phones get a one-chapter-at-a-time board.
+// Plot Weaver: a card linked to a chapter note shows Draftsmith's live count for it
+pw = patch(pw, 'pw:words-from-draftsmith', `    const words = w === undefined ? null : (Number.isFinite(+String(w).replace(/[,\\s_]/g, '')) ? Math.round(+String(w).replace(/[,\\s_]/g, '')) : null);`, `    let words = w === undefined ? null : (Number.isFinite(+String(w).replace(/[,\\s_]/g, '')) ? Math.round(+String(w).replace(/[,\\s_]/g, '')) : null);
+    if (typeof HOST !== 'undefined' && HOST.liveWords) { const lw = HOST.liveWords(b.notePath); if (lw != null) words = lw; }`);
 // POV names (full names and aliases) from character sheets, offered when choosing a card's POV and in the POV list
 pw = patch(pw, 'pw:pov-sheet-options', `      n.povs.forEach(p => dd.addOption(p.id, p.name));
       dd.addOption('__new', '＋ New POV character…');

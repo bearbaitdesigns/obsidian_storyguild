@@ -33,7 +33,7 @@ class StoryguildSettingTab extends PluginSettingTab {
     new Setting(c).setName('Keep word counts up to date').setDesc(`Writes the word count of each chapter note into its “${wordsKey()}” property as you write, so Worldkeeper and Plot Weaver always see current numbers. Only notes in a project’s chapters folder are changed.`)
       .addToggle((t) => t.setValue(!!s.autoWords).onChange((v) => { s.autoWords = v; save(); }));
     new Setting(c).setName('Chapter order follows Plot Weaver').setDesc('When a project is linked to a Plot Weaver novel, chapters are listed in board order.').addToggle((t) => t.setValue(!!s.followPlotOrder).onChange((v) => { s.followPlotOrder = v; save(); SG.refreshDraftsmith(); }));
-    new Setting(c).setName('Word count on Worldkeeper Home').setDesc('Where the Home dashboard’s word count comes from.').addDropdown((dd) => dd.addOptions({ auto: 'Draftsmith chapters (if any), else Worldkeeper', chapters: 'Draftsmith chapters', world: 'Worldkeeper (Plot Weaver scene notes or manual)' }).setValue(s.wordSource).onChange((v) => { s.wordSource = v; save(); HOST.world && HOST.world.refreshSoon(50); }));
+    new Setting(c).setName('One source for progress').setDesc('Worldkeeper’s Home and Plot Weaver read the current Draftsmith book: its words (counted from the chapters), goal and deadline (Book details) and its daily record (today, streak, words needed per day). Change them in Draftsmith.');
 
     c.createEl('h3', { text: 'Draftsmith folders' });
     c.createEl('p', { cls: 'setting-item-description', text: 'Inside each project’s folder (set per project in Book details).' });

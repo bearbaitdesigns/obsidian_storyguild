@@ -193,6 +193,7 @@ async function recount(f) {
   }
   for (const p of DS().projects) if (f.path.startsWith(chaptersFolder(p) + '/')) recordHistory(p);
   SG.refreshDraftsmithSoon();
+  if (HOST.world) HOST.world.refreshSoon(400); // Worldkeeper's Home follows the manuscript
 }
 
 /* ---------- bring existing notes in as chapters ----------

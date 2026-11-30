@@ -255,3 +255,31 @@ function renderStats(view, p, body) {
     put(grid, cardBox('At a glance', null, el('div', { class: 'ds-facts' }, facts.map(([k, v]) => el('div', {}, el('span', {}, k), el('b', {}, v))))));
   }
 }
+
+/* ---------- one source: the current Draftsmith book feeds Worldkeeper's Home and Plot Weaver ---------- */
+/** Words, goal, deadline and the daily record of the current book, for Worldkeeper's Home. */
+function bookStats() {
+  const p = activeProject(); if (!p) return null;
+  recordHistory(p);
+  const all = dailySeries(p); const total = totalWords(p);
+  const byDay = new Map(all.map((d) => [d.date, Math.max(0, d.words)]));
+  const days = []; for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(isoDay(d)); }
+  const activity = days.map((k) => byDay.get(k) || 0);
+  const todayWords = all.length ? Math.max(0, all[all.length - 1].words) : 0;
+  let streak = 0; for (let i = all.length - 1; i >= 0; i--) { if (all[i].words > 0) streak++; else if (i === all.length - 1) continue; else break; }
+  const goal = Number(p.targetWords) || 0; const remain = Math.max(0, goal - total);
+  let daysLeft = null, need = null, leftToday = null;
+  if (p.deadline) {
+    const dl = parseDay(p.deadline); const t0 = new Date(); t0.setHours(12, 0, 0, 0);
+    daysLeft = Math.max(0, Math.round((dl - t0) / 864e5)) + 1; // today counts
+    const remainAtStart = Math.max(0, goal - (total - todayWords));
+    need = remainAtStart > 0 ? Math.ceil(remainAtStart / Math.max(1, daysLeft)) : 0;
+    leftToday = Math.max(0, need - todayWords);
+  }
+  return { title: p.title, words: total, goal, remain, deadline: p.deadline || '', daysLeft, need, leftToday, today: todayWords, streak, activity, avg14: Math.round(activity.reduce((a, b) => a + b, 0) / 14) };
+}
+/** A chapter's word count as Draftsmith counts it (for Plot Weaver cards linked to chapter notes). */
+function liveWords(path) {
+  const f = app().vault.getAbstractFileByPath(path); if (!(f instanceof TFile) || !isChapterFile(f)) return null;
+  return SG.wordCache.has(path) ? SG.wordCache.get(path) : null;
+}

@@ -3,7 +3,7 @@
    ===================================================================== */
 class StoryguildPlugin extends Plugin {
   async onload() {
-    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.arcTab = arcTab; HOST.renderArc = renderArc; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
+    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.bookStats = bookStats; HOST.liveWords = liveWords; HOST.arcTab = arcTab; HOST.renderArc = renderArc; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);

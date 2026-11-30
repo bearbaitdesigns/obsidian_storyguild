@@ -654,18 +654,22 @@ async def main():
           return { boxes: boxes.length, lie0, adopted: mara.includes('> Her father drowned at the ninth lantern.') && mara.includes('> Keeper of the whole harbour.') && mara.includes('> Arc type: Negative: fall'), planCleared: !('ghost' in p.plan.v.arcs.list[1]), plainKept: p.plan.v.arcs.list[2].lie, addBtn, edited: app.vault.text.get('Story/Characters/Mara Vell.md').includes('> Edited in the Plan.') }; }""")
         print('15n. plan arcs:', json.dumps(r, ensure_ascii=False))
         assert r['boxes'] == 2 and r['lie0'] == 'Nobody comes back for her.' and r['adopted'] and r['planCleared'] and r['plainKept'] == 'kept in the plan' and r['edited'], r
-        # 15o. pantheon god cards: rank is text (no dropdown); click to pick from Settings › Divine ranks
-        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
-          await app.vault.create('Story/Characters/Aster.md', '---\\ntype: character\\nrole: Deity\\n---\\n'); await app.vault.create('Story/Pantheons/The Bright Court.md', '---\\ntype: pantheon\\ngods:\\n  - {"name": "[[Aster]]", "rank": "Elder", "domains": [], "symbol": ""}\\n---\\n```worldkeeper\\n```\\n'); await W(300);
-          const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
-          await app.codeblocks['worldkeeper']('', inner, { sourcePath: 'Story/Pantheons/The Bright Court.md', addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500);
-          const tab = [...wrap.querySelectorAll('.cs-tab')].find(x => /Gods/.test(x.textContent)); if (tab) { tab.click(); await W(500); }
-          const card = wrap.querySelector('.pn-god'); const sel = card && card.querySelector('select'); const rank = card && card.querySelector('.pn-rank');
-          rank.click(); await W(50); const items = window.__lastMenu.items.map(i => i.title); window.__lastMenu.items.find(i => i.title === 'Lesser').cb(); await W(400);
-          const fm = app.metadataCache.getFileCache(app.vault.getAbstractFileByPath('Story/Pantheons/The Bright Court.md')).frontmatter; wrap.remove();
-          return { sel: !!sel, text: rank.textContent, items, after: fm.gods[0].rank }; }""")
-        print('15o. god rank:', json.dumps(r, ensure_ascii=False))
-        assert not r['sel'] and r['text'] == 'Elder' and r['items'][1:6] == ['Elder', 'Greater', 'Lesser', 'Demigod', 'Saint'] and 'Edit the list in settings…' in r['items'] and r['after'] == 'Lesser', r
+        # 15o. pantheon god cards: no rank; card fields come from the god's own note, chosen in settings; old card data moves to the god note
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const fmOf = (p) => app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(p)).frontmatter;
+          await app.vault.create('Story/Characters/Aster.md', '---\\ntype: character\\nrole: Deity\\nalignment: Lawful\\n---\\n'); await app.vault.create('Story/Characters/Brim.md', '---\\ntype: character\\nrole: Deity\\ndomains:\\n  - Forge\\n---\\n');
+          await app.vault.create('Story/Pantheons/The Bright Court.md', '---\\ntype: pantheon\\ngods:\\n  - {"name": "[[Aster]]", "rank": "Elder", "domains": ["Sea", "Storms"], "symbol": "A gull"}\\n  - {"name": "[[Brim]]", "rank": "Lesser", "domains": ["Ignored"], "symbol": ""}\\n---\\n```worldkeeper\\n```\\n'); await W(300);
+          const moved = await SGP.api.migratePantheonGods(); await W(400);
+          const gods = fmOf('Story/Pantheons/The Bright Court.md').gods; const aster = fmOf('Story/Characters/Aster.md'); const brim = fmOf('Story/Characters/Brim.md');
+          const render = async () => { document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove()); const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
+            await app.codeblocks['worldkeeper']('', inner, { sourcePath: 'Story/Pantheons/The Bright Court.md', addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(400);
+            const tab = [...wrap.querySelectorAll('.cs-tab')].find(x => /Gods/.test(x.textContent)); if (tab) { tab.click(); await W(400); }
+            return [...wrap.querySelectorAll('.pn-god')].map(c => ({ rank: !!c.querySelector('.pn-rank, select'), rows: [...c.querySelectorAll('.pn-row')].map(r => r.textContent), input: !!c.querySelector('input') })); };
+          const before = await render(); SGP.sections.world.settings.godCardFields = ['alignment']; const after = await render(); SGP.sections.world.settings.godCardFields = ['domains', 'symbol']; document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove());
+          return { moved, gods, asterDom: aster.domains, asterSym: aster.symbol, brimDom: brim.domains, before, after, ranksSetting: 'divineRanks' in SGP.sections.world.settings }; }""")
+        print('15o. god cards:', json.dumps(r, ensure_ascii=False))
+        assert r['moved'] >= 1 and r['gods'] == [{'name': '[[Aster]]'}, {'name': '[[Brim]]'}] and r['asterDom'] == ['Sea', 'Storms'] and r['asterSym'] == 'A gull' and r['brimDom'] == ['Forge'], r
+        assert not any(c['rank'] or c['input'] for c in r['before']) and r['before'][0]['rows'] == ['DomainsSeaStorms', 'Holy symbolA gull'] or r['before'][0]['rows'][0].startswith('Domains'), r
+        assert r['after'][0]['rows'][0].endswith('Lawful') and len(r['after'][0]['rows']) == 1 and not r['ranksSetting'], r
         # 15p. a value-list field can sit in the banner: it leaves the tiles and is picked from a menu there
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const T = SGP.sections.world.settings.types.character; const g = T.domain.find(d => d.key === 'gender'); g.placement = 'header';
           const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);

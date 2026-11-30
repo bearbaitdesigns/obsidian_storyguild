@@ -73,10 +73,42 @@ wk = patch(wk, 'wk:arc-tab', `  let act = P.tabState.get(f.path); if (!TB.find((
   let act = P.tabState.get(f.path); if (!TB.find((x) => x.id === act)) act = TB[0].id;`);
 wk = patch(wk, 'wk:arc-panel', `  else if (x.id === 'details') ap(panel, renderDetails(f, fm));`, `  else if (x.id === 'details') ap(panel, renderDetails(f, fm));
   else if (x.mod === 'arc') await HOST.renderArc(panel, f, fm, { readTab, writeTab });`);
-// Pantheon cards: the god's rank is plain text; click it to pick from Settings › Pantheon › Divine ranks
-wk = patch(wk, 'wk:god-rank-text', "const rank = h('select', { class: 'dropdown cs-rel-select' }, ...s.divineRanks.map((r) => h('option', { selected: gd.rank === r }, r))); rank.addEventListener('change', () => W((x) => { x.gods[i].rank = rank.value; }));",
-  "const rank = h('span', { class: 'pn-rank' + (gd.rank ? '' : ' is-empty'), title: 'Rank · click to change. The list is in Settings › Worldkeeper › Templates › Pantheon › Divine ranks.' }, gd.rank || '+ Rank'); rank.addEventListener('click', (e) => { e.stopPropagation(); const m = new Menu(); m.addItem((it) => it.setTitle('Rank').setIcon('crown').setDisabled(true)); for (const r of s.divineRanks) m.addItem((it) => it.setTitle(r).setChecked(gd.rank === r).onClick(() => W((x) => { x.gods[i].rank = r; }))); m.addSeparator(); if (gd.rank) m.addItem((it) => it.setTitle('No rank').setIcon('x').onClick(() => W((x) => { delete x.gods[i].rank; }))); m.addItem((it) => it.setTitle('Edit the list in settings…').setIcon('settings').onClick(() => { if (P.settingTab) { P.settingTab.tab = 'types'; P.settingTab.type = 'pantheon'; } const st = app().setting; if (!st) return; try { st.open(); st.openTabById && st.openTabById(P.settingTab && P.settingTab.id ? P.settingTab.id : P.manifest.id); } catch (err) { console.error(err); } })); m.showAtMouseEvent(e); });");
-wk = patch(wk, 'wk:god-rank-setting', "row('Divine ranks', '', area(", "row('Divine ranks', 'One per line. Each god card in a pantheon shows its rank as text; click it to pick from this list.', area(");
+// Pantheon god cards: no rank, domain or symbol of their own. Each card shows the fields the writer picks
+// (Settings › Templates › Pantheon › God card fields), read from the god's own note.
+wk = patch(wk, 'wk:god-default-fields', `  divineRanks: ['Elder', 'Greater', 'Lesser', 'Demigod', 'Saint'],`, `  godCardFields: ['domains', 'symbol'],`);
+wk = patch(wk, 'wk:god-fields-setting', "row('Divine ranks', '', area(() => s.divineRanks.join('\\n'), (v) => { s.divineRanks = v; }))", "row('God card fields', 'Properties from each god’s own note to show on its card in a pantheon, one per line (for example domains, symbol, alignment).', area(() => (s.godCardFields || []).join('\\n'), (v) => { s.godCardFields = v; })), row('Pick fields', 'Click to add or remove; or type any property above.', h('div', { class: 'st-godfields' }, ...godFieldChoices().map((x) => { const on = arr(s.godCardFields).includes(x.key); return h('button', { class: 'st-godfield' + (on ? ' is-on' : ''), title: x.key, onclick: () => { s.godCardFields = on ? arr(s.godCardFields).filter((k) => k !== x.key) : [...arr(s.godCardFields), x.key]; save(); redraw(); } }, (on ? '✓ ' : '+ ') + x.label); })))");
+wk = patch(wk, 'wk:god-backlink-label', "label: 'God · ' + ((g && g.rank) || '') }", "label: 'God' }");
+{ const a = wk.indexOf('function renderGods(f, fm) {'), b = wk.indexOf('\nfunction worshipOf', a); if (a < 0 || b < 0) throw new Error('Patch "wk:god-cards" not found');
+  wk = wk.slice(0, a) + `/** fields a god card can show: the God and Character templates' fields */
+function godFieldChoices() { const out = []; for (const id of ['god', 'character']) { const t = T()[id]; if (!t) continue; for (const x of [...(t.text || []), ...(t.domain || []), ...(t.links || [])]) if (x && x.key && !out.some((y) => y.key === x.key)) out.push({ key: x.key, label: x.label || x.key }); } return out; }
+function godFieldLabel(key) { const c = godFieldChoices().find((x) => x.key.toLowerCase() === String(key).toLowerCase()); return c ? c.label : String(key).replace(/[_-]+/g, ' ').replace(/^./, (m) => m.toUpperCase()); }
+function renderGods(f, fm) {
+  const s = ST(); const gods = arr(fm.gods); const W = (fn) => S.write(f, (x) => { x.gods = arr(x.gods); fn(x); });
+  const heads = S.linkFiles(f, 'head').map((x) => x.path); const keys = arr(s.godCardFields).map((k) => String(k).trim()).filter(Boolean);
+  const g = h('div', { class: 'pn-grid' });
+  gods.forEach((gd, i) => {
+    const nm = linkName(gd.name); const c = S.resolve(nm, f.path); const cfm = c ? S.fm(c) : {}; const im = c && S.imageSrc(cfm[s.imageKey], c.path);
+    const nameEl = h('a', { class: 'pn-name wk-link' }, display(nm)); nameEl.addEventListener('click', (e) => (c ? openFile(c, e) : openName(nm, f.path, e)));
+    const magics = c ? S.notesOf('magic').filter((m) => S.has(m, 'patron', c)).map((m) => '✨ ' + m.basename).join('  ') : '';
+    const rows = keys.map((k) => { const vals = arr(cfm[k]).map((v) => (typeof v === 'object' && v ? (v.name || JSON.stringify(v)) : String(v))).filter((v) => v.trim()).map((v) => display(linkName(v)));
+      return h('div', { class: 'pn-row' }, h('span', { class: 'cs-tile-label' }, godFieldLabel(k)), h('div', { class: 'cs-tile-body' }, ...(vals.length ? vals.map((v) => h('span', { class: 'cs-chip is-plain' }, v)) : [h('span', { class: 'cs-hint' }, '—')]))); });
+    ap(g, h('div', { class: 'pn-god' },
+      h('div', { class: 'pn-top' }, h('div', { class: 'cs-card-thumb is-round', style: im ? { 'background-image': \`url("\${im}")\` } : { '--cd-hue': String(hashHue(nm)) } }, im ? '' : initials(display(nm))),
+        h('div', { class: 'cs-card-text' }, nameEl, arr(cfm.aliases || cfm.alias)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.aliases || cfm.alias)[0])) : null), c && heads.includes(c.path) ? h('span', { class: 'cs-badge cs-badge-sm' }, 'Head') : null,
+        h('span', { class: 'cs-x', title: 'Remove from pantheon', onclick: () => W((x) => { x.gods.splice(i, 1); }) }, '✕')),
+      ...rows,
+      h('div', { class: 'pn-foot cs-hint' }, magics || 'No magic yet')));
+  });
+  ap(g, h('button', { class: 'cs-card cs-card-add pn-add', onclick: () => {
+    const have = new Set(gods.map((x) => S.resolve(linkName(x.name), f.path)?.path));
+    const items = S.notesOf('character').filter((c) => S.fm(c).role === 'Deity' && !have.has(c.path)).map((c) => ({ label: c.basename, value: c.path }));
+    suggest({ items, create: true, placeholder: 'Add a god… (type a new name to create one)', source: 'characters where role = Deity', onPick: async (v, isNew) => {
+      const c = isNew ? await createNote('character', v, { role: 'Deity', age: 'Ageless' }, { open: false }) : app().vault.getAbstractFileByPath(v);
+      if (c) W((x) => { x.gods.push({ name: S.link(c, f.path) }); });
+    } });
+  } }, '+ Add god'));
+  return h('div', {}, h('div', { class: 'cs-hint cs-mb' }, 'Gods are character notes with role Deity, so each also gets a full character sheet.', ' ', keys.length ? 'Each card shows ' + keys.map(godFieldLabel).join(', ') + ' from the god’s own note. Choose the fields in Settings › Templates › Pantheon.' : 'Choose what each card shows in Settings › Templates › Pantheon › God card fields.'), g);
+}` + wk.slice(b); }
 // Value-list fields can sit in the banner (like link fields): Settings › Templates › Value-list fields › Banner / Tile
 wk = patch(wk, 'wk:domain-tile-filter', `t.domain.filter((d) => when(d, f)).map((d) => ({ kind: 'domain', def: d }))`, `t.domain.filter((d) => when(d, f) && d.placement !== 'header').map((d) => ({ kind: 'domain', def: d }))`);
 wk = patch(wk, 'wk:domain-banner', `  const tools = h('div', { class: 'cs-banner-tools', 'data-key': f.path }, pencilToggle());`, `  for (const df of t.domain.filter((d) => d.placement === 'header' && when(d, f))) {

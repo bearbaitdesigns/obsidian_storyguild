@@ -823,6 +823,14 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .vg-maybe-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 10px; margin-top: 4px; max-height: 160px; overflow: auto; }
 .vg-maybe-list label { display: flex; gap: 4px; align-items: center; font-size: .9em; }
 
+/* Dropdown lists: readable in dark themes (the open list follows the theme, not the system) */
+.theme-dark .wk select, .theme-dark .ds-root select, .theme-dark .qn-root select, .theme-dark .modal select, .theme-dark .pw-root select, .theme-dark .vertical-tab-content select { color-scheme: dark; }
+.theme-light .wk select, .theme-light .ds-root select, .theme-light .modal select { color-scheme: light; }
+.wk select option, .wk select optgroup, .ds-root select option, .ds-root select optgroup, .qn-root select option, .modal select option, .modal select optgroup, .vertical-tab-content select option {
+  background-color: var(--background-primary); color: var(--text-normal); }
+.wk select option:checked, .ds-root select option:checked, .modal select option:checked { background-color: var(--interactive-accent); color: var(--text-on-accent); }
+.wk select optgroup, .modal select optgroup { color: var(--text-muted); font-style: normal; }
+
 /* ---- Worldkeeper ---- */
 /* ==========================================================================
    Worldkeeper — by bearbaitdesigns

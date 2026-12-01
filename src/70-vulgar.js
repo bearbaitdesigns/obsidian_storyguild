@@ -178,7 +178,7 @@ function vgParseRules(src) {
     const t0 = ln.trim(); if (!t0 || t0.startsWith('//') || t0.startsWith('"') || /^IF\b/i.test(t0)) continue;
     const m = t0.match(/^(.*?)\s*(>>|<<|>|→)\s*(.*?)\s*(?:\/\s*(.*))?$/); if (!m || !m[1].trim()) continue;
     const target = vgPattern(m[1]); if (!target.length) continue;
-    const rep = m[3].split('|')[0].replace(/\*\d+$/, '').replace(/∅/g, '').trim();
+    const rep = m[3].split('|')[0].replace(/\*\d+$/, '').replace(/[∅\u25cc]/g, '').trim(); // ◌ only stands for the letter a mark sits on
     const envs = []; let negs = [];
     if (m[4]) for (const part of m[4].trim().split(/\s+(?=!?[^\s]*_)/)) { let e = part.trim(); if (!e.includes('_')) continue; const neg = e.startsWith('!'); if (neg) e = e.slice(1); const [bf, af] = e.split('_'); (neg ? negs : envs).push({ before: vgPattern(bf), after: vgPattern(af) }); }
     out.push({ target, rep: rep.normalize('NFD'), envs, negs, only: m[2] === '<<' ? 'first' : m[2] === '>>' ? 'last' : '' });

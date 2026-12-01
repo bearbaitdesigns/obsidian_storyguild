@@ -847,6 +847,12 @@ async def main():
           return { rows0, rows1, found }; }""")
         print('15z. big lexicon:', json.dumps(r))
         assert r['rows0'] == 160 and r['rows1'] == 360 and 'kagn' in r['found'], r
+        # 15za. words imported with a stray ◌ (1.18.2) are repaired on start: abloe◌̈ → abloë
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const f = await app.vault.create('World/Conlangs/Dotted.md', '---\\ntype: conlang\\n---\\n```wordwright\\n```\\n');
+          await app.fileManager.processFrontMatter(f, (fm) => { fm.lexicon = [{ word: 'abloe\\u25cc\\u0308', pos: 'noun', meaning: 'ribbon' }, { word: 'ae\\u25cc\\u0308a', pos: 'noun', meaning: 'x' }, { word: 'tala', pos: 'noun', meaning: 'y' }]; fm.affixes = [{ affix: '-e\\u25cc\\u0308', meaning: 'z' }]; }); await W(300);
+          const n = await SGP.api.repairConlangPlaceholders(); await W(300); const fm = app.metadataCache.getFileCache(f).frontmatter; return { n, words: fm.lexicon.map(e => e.word), affix: fm.affixes[0].affix }; }""")
+        print('15za. repair ◌:', json.dumps(r, ensure_ascii=False))
+        assert r['n'] == 2 and r['words'] == ['abloë', 'aëa', 'tala'] and r['affix'] == '-ë', r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });
@@ -871,7 +877,7 @@ async def main():
         r = await ev("""async () => { app.commands.executeCommandById('worldkeeper:open-wordwright'); await new Promise(r => setTimeout(r, 600));
           const cards = [...document.querySelectorAll('.ww-card:not(.gl-card) .ww-card-name')].map(x => x.textContent); const glyphCards = [...document.querySelectorAll('.gl-card .ww-card-name')].map(x => x.textContent); const newBtn = [...document.querySelectorAll('.ww-lib-top button')].map(b => b.textContent); return { cards, glyphCards, newBtn, cmds: Object.keys(app.commands.commands).filter(k => /conlang|wordwright|translate|glyph/.test(k)) }; }""")
         print('18. library:', json.dumps(r, ensure_ascii=False))
-        assert set(r['cards']) - {'Vulgar Tongue', 'Bigtongue'} == {'Old Tide', 'Deep Speech', 'Sindral', 'Order Test'} and set(r['glyphCards']) == {'Order Test script', 'Ash sigils', 'Skyreading'} and r['newBtn'][:2] == ['+ New conlang', '+ New glyph set'] and 'storyguild:insert-glyph' in r['cmds'] and 'storyguild:translate-selection' in r['cmds'] and 'worldkeeper:open-wordwright' in r['cmds']
+        assert set(r['cards']) - {'Vulgar Tongue', 'Bigtongue', 'Dotted'} == {'Old Tide', 'Deep Speech', 'Sindral', 'Order Test'} and set(r['glyphCards']) == {'Order Test script', 'Ash sigils', 'Skyreading'} and r['newBtn'][:2] == ['+ New conlang', '+ New glyph set'] and 'storyguild:insert-glyph' in r['cmds'] and 'storyguild:translate-selection' in r['cmds'] and 'worldkeeper:open-wordwright' in r['cmds']
         await ev("() => document.querySelectorAll('.ww-test').forEach(e => e.remove())")
         # Unload cleanly
         r = await ev("""async () => { SGP.unload(); await new Promise(r => setTimeout(r, 300)); return { views: Object.keys(app.viewRegistry), blocks: Object.keys(app.codeblocks), cmds: Object.keys(app.commands.commands).length, saved: JSON.parse(app.vault.adapter.data.get('.obsidian/plugins/storyguild/data.json')).manuscript.projects.length }; }""")

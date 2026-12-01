@@ -15,7 +15,8 @@ const VG_POS = { n: 'noun', noun: 'noun', nn: 'noun', 'proper noun': 'noun', pn:
 const VG_IPA_CHARS = /[ʃʒθðŋɲɾʔəɛɔæɪʊʌɑɒøœɐɣχħʕɸβʎʁɹɻɕʑʂʐɟɖɳɭːˈˌʰʷʲ̃]/;
 const vgPos = (x) => { const k = String(x || '').toLowerCase().replace(/[.()]/g, '').trim(); return VG_POS[k] || (k ? VG_POS[k.split(/[\s,/]+/)[0]] || '' : ''); };
 const vgIsPos = (x) => !!vgPos(x) && String(x).trim().length <= 16;
-const vgClean = (s) => String(s ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const VG_HOLD = /[\u25cc\u2b1a]/g; // Vulgar's "a letter goes here" placeholders
+const vgClean = (s) => String(s ?? '').normalize('NFD').replace(VG_HOLD, '').normalize('NFC').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 const vgStripIpa = (s) => vgClean(s).replace(/^[/[]+|[/\]]+$/g, '').trim();
 
 /* ---------- reading the formats ---------- */
@@ -178,7 +179,7 @@ function vgParseRules(src) {
     const t0 = ln.trim(); if (!t0 || t0.startsWith('//') || t0.startsWith('"') || /^IF\b/i.test(t0)) continue;
     const m = t0.match(/^(.*?)\s*(>>|<<|>|→)\s*(.*?)\s*(?:\/\s*(.*))?$/); if (!m || !m[1].trim()) continue;
     const target = vgPattern(m[1]); if (!target.length) continue;
-    const rep = m[3].split('|')[0].replace(/\*\d+$/, '').replace(/[∅\u25cc]/g, '').trim(); // ◌ only stands for the letter a mark sits on
+    const rep = m[3].split('|')[0].replace(/\*\d+$/, '').replace(/[∅\u25cc\u2b1a]/g, '').trim(); // ◌ only stands for the letter a mark sits on
     const envs = []; let negs = [];
     if (m[4]) for (const part of m[4].trim().split(/\s+(?=!?[^\s]*_)/)) { let e = part.trim(); if (!e.includes('_')) continue; const neg = e.startsWith('!'); if (neg) e = e.slice(1); const [bf, af] = e.split('_'); (neg ? negs : envs).push({ before: vgPattern(bf), after: vgPattern(af) }); }
     out.push({ target, rep: rep.normalize('NFD'), envs, negs, only: m[2] === '<<' ? 'first' : m[2] === '>>' ? 'last' : '' });
@@ -200,14 +201,14 @@ function vgSpell(ipa, rules) {
     const use = r.only === 'first' ? hits.slice(0, 1) : r.only === 'last' ? hits.slice(-1) : hits;
     for (const [at, len] of use.slice().reverse()) { const hit = w.slice(at, at + len); const out = r.rep === '__' ? hit + hit : r.rep.replace(/(^|[^_])_(?!_)/g, `$1${hit}`); w = w.slice(0, at) + out + w.slice(at + len); }
   }
-  return w.normalize('NFC');
+  return w.replace(VG_HOLD, '').normalize('NFC'); // a stray placeholder never stays in a word
 }
 function vgParseVulgarSave(d) {
   const name = vgClean(vgVal(d, 'anglicizedName') || vgVal(d, 'ipaLangName'));
   const genders = String(vgVal(d, 'nounGenders') || '').split(/\r?\n|,/).map(vgClean).filter(Boolean);
   const gShort = (i) => { const g = (genders[i] || '').toLowerCase(); return g.startsWith('masc') ? 'm' : g.startsWith('fem') ? 'f' : g.startsWith('neu') ? 'n' : String(i + 1); };
   const posOf = (p) => { const k = String(p || '').trim().toLowerCase(); if (k === 'nm') return ['noun', gShort(0)]; if (k === 'nf') return ['noun', gShort(1)]; if (k === 'nnt' || k === 'nn') return ['noun', gShort(2)]; return [vgPos(k) || (k ? 'particle' : 'noun'), '']; };
-  const clean = (w) => String(w || '').replace(/[ˈˌ⁠​­]/g, '').trim();
+  const clean = (w) => String(w || '').normalize('NFD').replace(VG_HOLD, '').normalize('NFC').replace(/[ˈˌ⁠​­]/g, '').trim();
   const spellOn = String(vgVal(d, 'spellingCheck')) !== 'false' && String(vgVal(d, 'removeAllSpelling')) !== 'true';
   const rules = spellOn ? vgParseRules(vgVal(d, 'spellingRules')) : [];
   const spell = (ipa) => (rules.length ? vgSpell(ipa, rules) : clean(ipa));
@@ -309,7 +310,7 @@ function vgLetters(entries) {
 /* ---------- the import window ---------- */
 class VulgarImportModal extends ob.Modal {
   constructor(target) { super(app()); this.target = target || null; this.res = null; this.text = ''; this.fileName = ''; }
-  onOpen() { this.modalEl.addClass('vg-modal'); this.titleEl.setText('Import a language from Vulgar'); this.draw(); }
+  onOpen() { this.modalEl.addClass('vg-modal'); this.titleEl.setText(`Import a language from Vulgar (Storyguild ${SG?.manifest?.version || ''})`); this.draw(); }
   async readFile() {
     const [file] = await chooseLocalFiles('.csv,.tsv,.txt,.html,.htm,.tex,.json,.vulgar', false); if (!file) return;
     this.fileName = file.name; this.text = await file.text(); this.parse();
@@ -379,3 +380,16 @@ class VulgarImportModal extends ob.Modal {
   }
 }
 function openVulgarImport(target) { new VulgarImportModal(target).open(); }
+
+/** repair words imported by 1.18.2 or earlier, which kept Vulgar's ◌ placeholder (abloe◌̈ → abloë) */
+async function repairConlangPlaceholders() {
+  const api = WorldkeeperModule.storyguild; if (!api || !api.conlangs) return 0; let n = 0;
+  const fix = (x) => String(x).normalize('NFD').replace(VG_HOLD, '').normalize('NFC');
+  for (const f of api.conlangs()) {
+    const fm = fmOf(f); const bad = (v) => typeof v === 'string' && /[\u25cc\u2b1a]/.test(v);
+    if (!(fm.lexicon || []).some((e) => e && (bad(e.word) || bad(e.root))) && !(fm.affixes || []).some((a) => a && bad(a.affix))) continue;
+    await setFm(f, (x) => { for (const e of x.lexicon || []) { if (bad(e.word)) { e.word = fix(e.word); n++; } if (bad(e.root)) e.root = fix(e.root); } for (const a of x.affixes || []) if (bad(a.affix)) a.affix = fix(a.affix); });
+  }
+  if (n) notice(`Storyguild fixed ${n} conlang word${n === 1 ? '' : 's'} that had a stray ◌ from a Vulgar import.`, 8000);
+  return n;
+}

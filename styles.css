@@ -3490,3 +3490,4 @@ body.wk-white-links a.internal-link:not(.is-unresolved), body.wk-white-links .cm
 .st-godfield { font-size: .82em; padding: 2px 10px; border-radius: 999px; height: auto; box-shadow: none; border: 1px dashed var(--background-modifier-border); background: transparent; color: var(--text-muted); cursor: pointer; }
 .st-godfield.is-on { border: 1px solid var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); color: var(--text-normal); }
 .wk .td-scope { font-size: .85em; opacity: .75; }
+.wk .td-add.td-add-bottom { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border); }

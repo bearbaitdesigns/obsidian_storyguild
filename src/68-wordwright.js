@@ -144,3 +144,30 @@ function renderLanguageGuidesCard(p, set) {
     el('span', {}, `🔤 ${conlangName(c)}`))));
   return card(`Language guides · ${[...chosen].filter((x) => all.some((c) => c.path === x)).length} of ${all.length}`, list, hint('Each guide goes after the story: sounds and pronunciation, grammar, numbers, a dictionary both ways, the phrasebook and names.'));
 }
+
+/* ---------- "Say it": speak a pronunciation, on any desktop ----------
+   Obsidian's built-in speech (the browser voice) works on Windows and macOS, but on most Linux PCs it has no
+   voices and stays silent. Then the system's own speech tools are used instead: espeak-ng, espeak, speech-
+   dispatcher (spd-say) or macOS say. If none is there, a notice says what to install. */
+let _sayTool; // the speech program that worked last (null = none found)
+function sysVoices() { try { return window.speechSynthesis ? window.speechSynthesis.getVoices() : []; } catch (e) { return []; } }
+function waitVoices(ms = 400) { return new Promise((res) => { const v = sysVoices(); if (v.length || !window.speechSynthesis) return res(v); let done = false; const fin = () => { if (done) return; done = true; res(sysVoices()); }; try { window.speechSynthesis.addEventListener('voiceschanged', fin, { once: true }); } catch (e) { /* */ } setTimeout(fin, ms); }); }
+function runSayTool(cmd, args) {
+  return new Promise((res) => {
+    let cp; try { cp = (window.__sgExecFile || require('child_process').execFile)(cmd, args, { timeout: 15000 }, (err) => res(!err || (err.code !== 'ENOENT' && !err.killed))); } catch (e) { res(false); return; }
+    if (cp && cp.on) cp.on('error', () => res(false));
+  });
+}
+async function speakText(text) {
+  const t = String(text || '').replace(/-/g, ' ').replace(/[ˈˌ']/g, '').toLowerCase().trim(); if (!t) return false;
+  const voices = await waitVoices();
+  if (voices.length) { try { const u = new SpeechSynthesisUtterance(t); u.rate = 0.8; const en = voices.find((v) => /^en/i.test(v.lang)); if (en) u.voice = en; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); return true; } catch (e) { /* fall through */ } }
+  const isMobile = !!(app().isMobile || (typeof ob.Platform !== 'undefined' && ob.Platform.isMobile)); if (isMobile) { notice('No speech voice is available on this device.'); return false; }
+  const tools = [['espeak-ng', ['-s', '135', t]], ['espeak', ['-s', '135', t]], ['spd-say', ['-r', '-20', '-w', t]], ['say', ['-r', '150', t]]];
+  const order = _sayTool ? [tools.find((x) => x[0] === _sayTool), ...tools.filter((x) => x[0] !== _sayTool)].filter(Boolean) : tools;
+  if (_sayTool !== null) for (const [cmd, args] of order) { if (await runSayTool(cmd, args)) { _sayTool = cmd; return true; } }
+  _sayTool = null;
+  notice('“Say it” needs a speech voice. On Linux, install espeak-ng (for example: sudo apt install espeak-ng), then try again.', 10000);
+  setTimeout(() => { _sayTool = undefined; }, 60000); // look again in a minute (after installing)
+  return false;
+}

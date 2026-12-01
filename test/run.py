@@ -769,6 +769,19 @@ async def main():
         print('15v. per-book to-dos:', json.dumps(r, ensure_ascii=False)[:900])
         assert 'Book one task' in r['one'] and 'World task' in r['one'] and 'Fix book two prologue' not in r['one'] and 'Book one task' not in r['two'] and 'World task' in r['two'] and 'Fix book two prologue' in r['two'], r
         assert 'Book one task' in r['f1'] and 'World task' not in r['f1'] and 'World task' in r['fw'] and 'Book one task' not in r['fw'] and 'Fix book two prologue' not in r['oneAgain'], r
+        # 15w. "Say it" on a PC whose browser speech has no voices (Linux): falls back to espeak-ng / espeak / spd-say
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const calls = [];
+          const real = window.speechSynthesis; const RU = window.SpeechSynthesisUtterance; window.SpeechSynthesisUtterance = function (t) { this.text = t; }; Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: { getVoices: () => [], addEventListener() {}, cancel() {}, speak() { calls.push('browser'); } } });
+          window.__sgExecFile = (cmd, args, opts, cb) => { calls.push(cmd + ' ' + args[args.length - 1]); setTimeout(() => cb(cmd === 'espeak' ? null : Object.assign(new Error('nope'), { code: 'ENOENT' })), 5); return { on() {} }; };
+          const ok1 = await SGP.api.speak('ka-ʼel'); const first = calls.slice();
+          calls.length = 0; const ok2 = await SGP.api.speak('torva'); const second = calls.slice();
+          window.__sgExecFile = (cmd, args, opts, cb) => { calls.push(cmd); setTimeout(() => cb(Object.assign(new Error('nope'), { code: 'ENOENT' })), 5); return { on() {} }; };
+          calls.length = 0; const ok3 = await SGP.api.speak('miru'); const none = calls.slice(); const note = (window.__notices || []).find(t => /espeak-ng/.test(t)) || '';
+          Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: { getVoices: () => [{ lang: 'en-US', name: 'x' }], addEventListener() {}, cancel() {}, speak() { calls.push('browser'); } } }); calls.length = 0; const ok4 = await SGP.api.speak('ilu'); const withVoice = calls.slice();
+          Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: real }); window.SpeechSynthesisUtterance = RU; delete window.__sgExecFile;
+          return { ok1, first, ok2, second, ok3, none, note: !!note, ok4, withVoice }; }""")
+        print('15w. say it:', json.dumps(r, ensure_ascii=False))
+        assert r['ok1'] and r['first'] == ['espeak-ng ka ʼel', 'espeak ka ʼel'] and r['ok2'] and r['second'] == ['espeak torva'] and not r['ok3'] and r['note'] and r['ok4'] and r['withVoice'] == ['browser'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

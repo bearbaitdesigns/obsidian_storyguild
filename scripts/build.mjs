@@ -213,6 +213,26 @@ wk = patch(wk, 'wk:say-it-can', `const canSpeak = () => { try { return !!window.
 wk = patch(wk, 'wk:phrases-saycell', `h('td', { class: 'cl-saycell' }, h('span', { class: 'cs-hint' }, said), canSpeak() && said ? h('button', { class: 'cl-hear', onclick: () => speakSay(said) }, '🔊') : null)`, `h('td', { class: 'cl-saycell' }, h('div', { class: 'cl-cellflex' }, h('span', { class: 'cs-hint' }, said), canSpeak() && said ? h('button', { class: 'cl-hear', onclick: () => speakSay(said) }, '🔊') : null))`);
 // Wordwright: import a language made with Vulgar
 wk = patch(wk, 'wk:ww-import-vulgar', `h('button', { class: 'mod-cta gl-new', onclick: () => newGlyphFlow() }, '+ New glyph set'));`, `h('button', { class: 'mod-cta gl-new', onclick: () => newGlyphFlow() }, '+ New glyph set'), typeof HOST !== 'undefined' && HOST.vulgarImport ? h('button', { class: 'ww-import', title: 'Import a language made with Vulgar (vulgarlang.com): its spreadsheet, HTML or .tex download', onclick: () => HOST.vulgarImport() }, '⇪ Import from Vulgar') : null);`);
+// Big conlangs (thousands of words): an index for meaning lookups, and the Lexicon draws a page of each group at a time
+wk = patch(wk, 'wk:ww-find-index', `function wwFindAll(lex, meaning) { const w = String(meaning).toLowerCase(); const l = arr(lex).filter((e) => wwSplit(e.meaning).includes(w)); return l.sort((a, b) => (b.preferred ? 1 : 0) - (a.preferred ? 1 : 0)); }`,
+  `const _wwIdx = new WeakMap();
+function wwIndex(L) { let c = _wwIdx.get(L); if (!c || c.len !== L.length) { const m = new Map(); for (const e of L) for (const k of wwSplit(e && e.meaning)) { let a = m.get(k); if (!a) { a = []; m.set(k, a); } a.push(e); } c = { len: L.length, m }; _wwIdx.set(L, c); } return c.m; }
+function wwFindAll(lex, meaning) { const L = Array.isArray(lex) ? lex : arr(lex); const w = String(meaning).toLowerCase(); const l = L.length > 40 ? (wwIndex(L).get(w) || []).slice() : L.filter((e) => wwSplit(e.meaning).includes(w)); return l.sort((a, b) => (b.preferred ? 1 : 0) - (a.preferred ? 1 : 0)); }`);
+wk = patch(wk, 'wk:ww-lex-page', `        const list = sorted(by.get(k));
+        const trs = list.map(([e, i]) => {`, `        const list = sorted(by.get(k)); st.lexShow = st.lexShow || {}; const lim = qq ? Math.max(200, st.lexShow[k] || 0) : (st.lexShow[k] || 80); const shown = list.slice(0, lim);
+        const trs = shown.map(([e, i]) => {`);
+wk = patch(wk, 'wk:ww-lex-more', `          h('table', { class: 'cl-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Word'), h('th', {}, 'Say it'), h('th', {}, 'Meaning'), h('th', {}, 'Type'), classes.length ? h('th', {}, 'Class') : null, h('th', {}, 'Root'), h('th', {}))), h('tbody', {}, ...trs)));`,
+  `          h('table', { class: 'cl-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Word'), h('th', {}, 'Say it'), h('th', {}, 'Meaning'), h('th', {}, 'Type'), classes.length ? h('th', {}, 'Class') : null, h('th', {}, 'Root'), h('th', {}))), h('tbody', {}, ...trs)),
+          list.length > shown.length ? h('div', { class: 'cl-more' }, h('span', { class: 'cs-hint' }, \`Showing \${shown.length} of \${list.length}\${qq ? '' : '. Search finds any word.'}\`), h('button', { onclick: () => { st.lexShow[k] = lim + 200; groupsEl.replaceChildren(...build()); } }, 'Show 200 more'), list.length - shown.length > 200 ? h('button', { onclick: () => { st.lexShow[k] = list.length; groupsEl.replaceChildren(...build()); } }, \`Show all \${list.length}\`) : null) : null);`);
+wk = patch(wk, 'wk:liverender-sig', `function liveRender(component, el, fn) {
+  let pending = false;`, `function liveRender(component, el, fn, sig) {
+  let pending = false; let lastSig = null;`);
+wk = patch(wk, 'wk:liverender-sig-run', `    if (force !== true && typing()) { pending = true; return; }
+    pending = false;`, `    if (force !== true && typing()) { pending = true; return; }
+    if (force !== true && sig) { const now = sig(); if (now === lastSig) return; lastSig = now; } else if (sig) lastSig = sig();
+    pending = false;`);
+wk = patch(wk, 'wk:ww-block-sig', `const run = liveRender(child, el, () => el.replaceChildren(h('div', { class: 'wk ww' }, isGlyphs(f) ? renderGlyphNote(f) : renderConlangNote(f)))); run();`,
+  `const run = liveRender(child, el, () => el.replaceChildren(h('div', { class: 'wk ww' }, isGlyphs(f) ? renderGlyphNote(f) : renderConlangNote(f))), () => { const g = app().vault.getAbstractFileByPath(ctx.sourcePath); const big = g && arr(S.fm(g).lexicon).length > 300; return big ? String(g.stat.mtime) : String(Math.random()); }); run();`);
 // POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
 wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
   `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);

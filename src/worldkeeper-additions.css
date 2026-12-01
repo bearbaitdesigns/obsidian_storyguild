@@ -429,3 +429,4 @@
 .st-godfield.is-on { border: 1px solid var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); color: var(--text-normal); }
 .wk .td-scope { font-size: .85em; opacity: .75; }
 .wk .td-add.td-add-bottom { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border); }
+.wk .cl-more { display: flex; align-items: center; gap: 8px; padding: 8px 4px 2px; flex-wrap: wrap; }

@@ -3,7 +3,7 @@
    ===================================================================== */
 class StoryguildPlugin extends Plugin {
   async onload() {
-    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.speak = speakText; HOST.currentBookTodo = currentBookTodo; HOST.isBookTodoFile = isBookTodoFile; HOST.inOtherBook = inOtherBook; HOST.bookStats = bookStats; HOST.liveWords = liveWords; HOST.arcTab = arcTab; HOST.renderArc = renderArc; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
+    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.vulgarImport = openVulgarImport; HOST.speak = speakText; HOST.currentBookTodo = currentBookTodo; HOST.isBookTodoFile = isBookTodoFile; HOST.inOtherBook = inOtherBook; HOST.bookStats = bookStats; HOST.liveWords = liveWords; HOST.arcTab = arcTab; HOST.renderArc = renderArc; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);
@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice };
+    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     this.registerView(VIEW_QN, (leaf) => new StoryNotesView(leaf));
@@ -26,6 +26,7 @@ class StoryguildPlugin extends Plugin {
     const cmd = (id, name, fn) => this.addCommand({ id, name, callback: fn });
     cmd('open-draftsmith', 'Open Draftsmith', () => this.openDraftsmith());
     this.addRibbonIcon('sticky-note', 'Story notes', () => openStoryNotes());
+    cmd('import-vulgar', 'Import a language from Vulgar (Wordwright)', () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } openVulgarImport(); });
     cmd('test-say-it', 'Test the Say it voice (Wordwright)', () => testSayVoice());
     cmd('open-story-notes', 'Open story notes (quick notes and reminders)', () => openStoryNotes());
     cmd('add-story-note', 'Add a quick story note', () => openStoryNotes(true));

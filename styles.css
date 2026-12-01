@@ -806,6 +806,18 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .qn-act { padding: 2px; height: auto; } .qn-act svg { width: 14px; height: 14px; }
 .qn-item.is-pinned .qn-actions .qn-act:first-child { opacity: 1; }
 
+/* Vulgar import */
+.vg-modal { width: min(760px, 94vw); }
+.vg-paste { width: 100%; resize: vertical; font-family: var(--font-monospace); font-size: .85em; margin: 6px 0; }
+.vg-h { margin: 14px 0 6px; } .vg-h small { font-weight: 400; color: var(--text-muted); }
+.vg-maps { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 6px 0 10px; }
+.vg-map { display: flex; flex-direction: column; gap: 3px; font-size: .85em; } .vg-map > span { color: var(--text-muted); font-weight: 600; }
+.vg-preview { max-height: 260px; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 8px; }
+.vg-preview table { width: 100%; border-collapse: collapse; font-size: .85em; }
+.vg-preview th, .vg-preview td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.vg-preview th { position: sticky; top: 0; background: var(--background-secondary); }
+.vg-go { justify-content: flex-end; margin-top: 10px; }
+
 /* ---- Worldkeeper ---- */
 /* ==========================================================================
    Worldkeeper — by bearbaitdesigns

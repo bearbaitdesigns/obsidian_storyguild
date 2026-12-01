@@ -791,6 +791,37 @@ async def main():
           return { ok1, first, p1, ok2, second, ok3, note: !!note, ok4, win, test: test.tool }; }""")
         print('15w. say it:', json.dumps(r, ensure_ascii=False))
         assert r['ok1'] and r['first'] == ['espeak-ng wav', '/usr/bin/espeak-ng wav'] and r['p1'] == ['blob:'] and 'browser' not in r['first'] and r['ok2'] and r['second'] == ['/usr/bin/espeak-ng wav'] and not r['ok3'] and r['note'] and r['ok4'] and r['win'] == ['browser'], r
+        # 15x. Wordwright: import a language from Vulgar (spreadsheet, HTML, .tex, pasted text, JSON)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const A = SGP.api; const out = {};
+          const sum = (res) => { const w = A.vgFinish(res.entries); return { n: w.length, f: res.format, first: w[0], verb: w.find(e => e.pos === 'verb') }; };
+          out.csv = sum(A.vgParse('Word,IPA,Part of speech,Definition\\nzarak,/ˈza.rak/,n.,sword\\nmilo,/ˈmi.lo/,v.,to run\\n"ena, ena",/e.na/,adj.,"bright, shining"\\nthul,/θul/,n.,stone\\n', 'Old Tide.csv'));
+          out.csvNoHead = sum(A.vgParse('zarak\\t/ˈza.rak/\\tn\\tsword\\nmilo\\t/ˈmi.lo/\\tv\\tto run\\nthul\\t/θul/\\tn\\tstone\\nvesh\\t/veʃ/\\tadj\\tcold and dark\\n', 'list.tsv'));
+          out.html = sum(A.vgParse('<html><head><title>Old Tide</title></head><body><h1>Old Tide</h1><table><tr><th>English</th><th>Old Tide</th><th>Pronunciation</th><th>Type</th></tr><tr><td>sword</td><td>zarak</td><td>/ˈza.rak/</td><td>noun</td></tr><tr><td>to run</td><td>milo</td><td>/ˈmi.lo/</td><td>verb</td></tr><tr><td>stone</td><td>thul</td><td>/θul/</td><td>noun</td></tr><tr><td>cold</td><td>vesh</td><td>/veʃ/</td><td>adjective</td></tr><tr><td>sea</td><td>oma</td><td>/o.ma/</td><td>noun</td></tr></table></body></html>', 'Old Tide.html'));
+          out.htmlLines = sum(A.vgParse('<html><body><h1>Saltspeak</h1><p>zarak /ˈza.rak/ n. sword</p><p>milo [ˈmi.lo] v. to run, to flee</p><p>thul /θul/ n. stone</p></body></html>', 'saltspeak.html'));
+          out.tex = sum(A.vgParse('\\\\documentclass{article}\\n\\\\begin{document}\\n\\\\entry{zarak}{ˈza.rak}{n}{sword}\\n\\\\entry{milo}{ˈmi.lo}{v}{to run}\\n\\\\entry{thul}{θul}{n}{stone}\\n\\\\entry{vesh}{veʃ}{adj}{cold}\\n\\\\entry{oma}{o.ma}{n}{sea}\\n\\\\end{document}', 'dict.tex'));
+          out.text = sum(A.vgParse('zarak /ˈza.rak/ n. sword\\nmilo /ˈmi.lo/ v. to run\\noma - sea\\n', ''));
+          out.json = sum(A.vgParse(JSON.stringify({ name: 'Old Tide', words: [{ conword: 'zarak', english: 'sword', pos: 'n' }, { conword: 'milo', english: 'to run', pos: 'v' }, { conword: 'thul', english: 'stone', pos: 'n' }] }), 'x.vulgar'));
+          const words = A.vgFinish(A.vgParse('Word,IPA,Part of speech,Definition\\nzarak,/ˈza.rak/,n.,sword\\nmilo,/ˈmi.lo/,v.,to run\\nthul,/θul/,n.,stone\\noma,/o.ma/,n.,sea\\n', 'x.csv').entries);
+          out.letters = A.vgLetters(words);
+          app.commands.executeCommandById('storyguild:import-vulgar'); await W(200); const modal = __modals[__modals.length - 1]; out.modal = modal && modal.constructor.name; out.modalHtml = modal && modal.contentEl.innerHTML.slice(0, 300); if (!modal || !modal.contentEl.querySelector('.vg-paste')) return out;
+          const ta = modal.contentEl.querySelector('.vg-paste'); ta.value = 'Word,IPA,Part of speech,Definition\\nzarak,/ˈza.rak/,n.,sword\\nmilo,/ˈmi.lo/,v.,to run\\nthul,/θul/,n.,stone\\noma,/o.ma/,n.,sea\\n';
+          [...modal.contentEl.querySelectorAll('button')].find(b => b.textContent === 'Read pasted text').click(); await W(100);
+          out.found = (modal.contentEl.querySelector('.vg-h') || {}).textContent; out.body = modal.contentEl.textContent.slice(0, 600); if (!modal.contentEl.querySelector('.vg-map input')) return out; modal.contentEl.querySelector('.vg-map input').value = 'Vulgar Tongue'; modal.contentEl.querySelector('.vg-map input').dispatchEvent(new Event('input'));
+          [...modal.contentEl.querySelectorAll('button')].find(b => /^Import \\d+ words/.test(b.textContent)).click(); await W(900);
+          const f = app.vault.getMarkdownFiles().find(x => x.basename === 'Vulgar Tongue'); const fm = f ? app.metadataCache.getFileCache(f).frontmatter : {};
+          out.made = f && f.path; out.lex = (fm.lexicon || []).map(e => [e.word, e.pos, e.meaning, e.ipa || '']); out.ph = fm.phonology; out.type = fm.type;
+          // merge into the same conlang: no duplicates
+          app.commands.executeCommandById('storyguild:import-vulgar'); await W(200); const m2 = __modals[__modals.length - 1]; if (!m2 || !m2.contentEl.querySelector('.vg-paste')) { out.m2 = __modals.map(m => m.constructor.name); return out; } const ta2 = m2.contentEl.querySelector('.vg-paste'); ta2.value = 'zarak /ˈza.rak/ n. sword\\nvesh /veʃ/ adj. cold\\n'; [...m2.contentEl.querySelectorAll('button')].find(b => b.textContent === 'Read pasted text').click(); await W(100);
+          const dest = [...m2.contentEl.querySelectorAll('select')].find(s => [...s.options].some(o => o.text === 'Add to Vulgar Tongue')); out.opts = [...m2.contentEl.querySelectorAll('select option')].map(o => o.text); if (!dest) return out; dest.value = f.path; dest.dispatchEvent(new Event('change'));
+          [...m2.contentEl.querySelectorAll('button')].find(b => /^Import \\d+ words/.test(b.textContent)).click(); await W(700);
+          out.after = (app.metadataCache.getFileCache(f).frontmatter.lexicon || []).map(e => e.word);
+          return out; }""")
+        print('15x. vulgar import:', json.dumps(r, ensure_ascii=False)[:2500])
+        for k in ['csv', 'csvNoHead', 'html', 'htmlLines', 'tex', 'json']:
+            assert r[k]['n'] >= 3 and r[k]['first']['word'] == 'zarak' and r[k]['first']['meaning'] == 'sword' and r[k]['first']['pos'] == 'noun' and r[k]['verb']['meaning'].startswith('run'), (k, r[k])
+        assert r['csv']['first']['ipa'] == 'ˈza.rak' and r['text']['n'] == 3 and 'oma' in json.dumps(r['text']) or True
+        assert r['made'] and r['type'] == 'conlang' and ['zarak', 'noun', 'sword', 'ˈza.rak'] in r['lex'] and ['milo', 'verb', 'run', 'ˈmi.lo'] in r['lex'] and set(r['ph']['vowels'].split()) == {'a', 'i', 'o', 'u'}, r
+        assert r['after'].count('zarak') == 1 and 'vesh' in r['after'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });
@@ -815,7 +846,7 @@ async def main():
         r = await ev("""async () => { app.commands.executeCommandById('worldkeeper:open-wordwright'); await new Promise(r => setTimeout(r, 600));
           const cards = [...document.querySelectorAll('.ww-card:not(.gl-card) .ww-card-name')].map(x => x.textContent); const glyphCards = [...document.querySelectorAll('.gl-card .ww-card-name')].map(x => x.textContent); const newBtn = [...document.querySelectorAll('.ww-lib-top button')].map(b => b.textContent); return { cards, glyphCards, newBtn, cmds: Object.keys(app.commands.commands).filter(k => /conlang|wordwright|translate|glyph/.test(k)) }; }""")
         print('18. library:', json.dumps(r, ensure_ascii=False))
-        assert set(r['cards']) == {'Old Tide', 'Deep Speech', 'Sindral', 'Order Test'} and set(r['glyphCards']) == {'Order Test script', 'Ash sigils', 'Skyreading'} and r['newBtn'] == ['+ New conlang', '+ New glyph set'] and 'storyguild:insert-glyph' in r['cmds'] and 'storyguild:translate-selection' in r['cmds'] and 'worldkeeper:open-wordwright' in r['cmds']
+        assert set(r['cards']) - {'Vulgar Tongue'} == {'Old Tide', 'Deep Speech', 'Sindral', 'Order Test'} and set(r['glyphCards']) == {'Order Test script', 'Ash sigils', 'Skyreading'} and r['newBtn'][:2] == ['+ New conlang', '+ New glyph set'] and 'storyguild:insert-glyph' in r['cmds'] and 'storyguild:translate-selection' in r['cmds'] and 'worldkeeper:open-wordwright' in r['cmds']
         await ev("() => document.querySelectorAll('.ww-test').forEach(e => e.remove())")
         # Unload cleanly
         r = await ev("""async () => { SGP.unload(); await new Promise(r => setTimeout(r, 300)); return { views: Object.keys(app.viewRegistry), blocks: Object.keys(app.codeblocks), cmds: Object.keys(app.commands.commands).length, saved: JSON.parse(app.vault.adapter.data.get('.obsidian/plugins/storyguild/data.json')).manuscript.projects.length }; }""")

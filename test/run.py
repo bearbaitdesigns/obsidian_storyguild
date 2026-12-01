@@ -736,6 +736,39 @@ async def main():
         hb, ha = r['before'], r['after']
         assert 'from Draftsmith' in hb['Words'][1] and 'of 50,000' in hb['Words'][1] and n(ha['Words'][0]) - n(hb['Words'][0]) == 300 and n(ha['Today'][0]) - n(hb['Today'][0]) == 300, r
         assert 'days left' in ha['Needed per day'][1] and n(ha['Remaining'][0]) == 50000 - n(ha['Words'][0]), r
+        # 15u. Story notes sidebar: quick notes and reminders per book
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
+          app.commands.executeCommandById('storyguild:open-story-notes'); await W(400);
+          const root = document.querySelector('.qn-root'); const type = async (t) => { const ta = root.querySelector('.qn-input'); ta.value = t; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await W(150); };
+          await type('Check the moon phases in chapter 4');
+          [...root.querySelectorAll('.qn-kind')].find(b => b.textContent.includes('Reminder')).click(); await W(100);
+          [...document.querySelectorAll('.qn-quickdate')].find(b => b.textContent === 'Today').click(); await type('Rename the harbour town');
+          const r0 = document.querySelector('.qn-root'); const items = [...r0.querySelectorAll('.qn-item')].map(x => x.className.replace('qn-item ', '') + ' | ' + x.querySelector('.qn-text').textContent);
+          const badge = (r0.querySelector('.qn-due-badge') || {}).textContent;
+          r0.querySelector('.qn-check').click(); await W(150);
+          const r1 = document.querySelector('.qn-root'); const open = r1.querySelectorAll('.qn-item').length;
+          [...r1.querySelectorAll('.qn-filter')].find(b => b.textContent.startsWith('Done')).click(); await W(100); const done = document.querySelectorAll('.qn-root .qn-item.is-done').length;
+          const p = SGP.data.manuscript.projects[0]; const saved = p.quick.map(x => [x.kind, x.text, !!x.due, x.done]);
+          return { items, badge, open, done, saved, due: SGP.api ? null : null }; }""")
+        print('15u. story notes:', json.dumps(r, ensure_ascii=False))
+        assert len(r['items']) == 2 and 'due-today' in r['items'][0] and 'Rename the harbour town' in r['items'][0] and r['badge'] == '⏰ 1' and r['open'] == 1 and r['done'] == 1, r
+        assert ['note', 'Check the moon phases in chapter 4', False, False] in r['saved'] and ['reminder', 'Rename the harbour town', True, True] in r['saved'], r
+        # 15v. to-dos per book: each book's own list plus the shared World list; tasks in another book's folder stay with that book
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const D = SGP.data.manuscript; const p1 = D.projects[0];
+          let p2 = D.projects.find(x => x.title === 'Book Two'); if (!p2) { p2 = Object.assign({}, p1, { id: 'bk2', title: 'Book Two', folder: 'Novels/Book Two', chaptersFolder: 'Novels/Book Two/Chapters', pwNovelId: null, quick: [], history: {} }); D.projects.push(p2); }
+          await app.vault.create('Novels/Book Two/Plans.md', '- [ ] Fix book two prologue\\n');
+          const home = async () => { document.querySelectorAll('.sg-home-test').forEach(e => e.remove()); const host = document.createElement('div'); host.className = 'sg-home-test'; document.body.append(host);
+            await app.codeblocks['worldkeeper-home']('', host, { sourcePath: '', addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(600); return host; };
+          const add = async (host, text, target) => { const card = host.querySelector('.td-card'); const sel = card.querySelector('.td-add select'); sel.value = target; sel.dispatchEvent(new Event('change')); const inp = card.querySelector('.td-in'); inp.value = text; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); await W(500); };
+          D.activeId = p1.id; let h = await home(); await add(h, 'Book one task', 'book'); h = await home(); await add(h, 'World task', 'world');
+          h = await home(); const one = [...h.querySelectorAll('.td-card .td-text')].map(x => x.textContent);
+          D.activeId = p2.id; h = await home(); const two = [...h.querySelectorAll('.td-card .td-text')].map(x => x.textContent);
+          const f1 = app.vault.text.get(p1.folder + '/To-do.md') || ''; const fw = app.vault.text.get(SGP.sections.world.settings.todoFile) || '';
+          D.activeId = p1.id; h = await home(); const oneAgain = [...h.querySelectorAll('.td-card .td-text')].map(x => x.textContent); document.querySelectorAll('.sg-home-test').forEach(e => e.remove());
+          return { one, two, oneAgain, f1, fw }; }""")
+        print('15v. per-book to-dos:', json.dumps(r, ensure_ascii=False)[:900])
+        assert 'Book one task' in r['one'] and 'World task' in r['one'] and 'Fix book two prologue' not in r['one'] and 'Book one task' not in r['two'] and 'World task' in r['two'] and 'Fix book two prologue' in r['two'], r
+        assert 'Book one task' in r['f1'] and 'World task' not in r['f1'] and 'World task' in r['fw'] and 'Book one task' not in r['fw'] and 'Fix book two prologue' not in r['oneAgain'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

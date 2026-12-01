@@ -757,3 +757,49 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .ds-plan-archead { flex-wrap: nowrap; }
 .ds-plan-archead .ds-plan-in { flex: 0 1 260px; min-width: 140px; }
 .ds-plan-arcbox .cs-hint { font-size: .85em; color: var(--text-muted); margin: 0 0 6px; }
+
+/* ===== Story notes sidebar ===== */
+.qn-root { padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 10px; font-size: var(--font-ui-small); }
+.qn-head { display: flex; align-items: center; gap: 8px; }
+.qn-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.qn-title > span { font-weight: 700; font-size: 1.05em; }
+.qn-title small { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qn-due-badge { font-size: .8em; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-orange) 22%, transparent); color: var(--color-orange); }
+.qn-compose { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
+.qn-input { width: 100%; resize: none; min-height: 3.2em; font-family: var(--font-text); font-size: var(--font-ui-small); border: none; background: transparent; box-shadow: none !important; padding: 2px; }
+.qn-input:focus { outline: none; }
+.qn-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.qn-grow { flex: 1; }
+.qn-kind, .qn-quickdate, .qn-filter { font-size: .85em; padding: 2px 8px; height: auto; border-radius: 999px; box-shadow: none; background: transparent; border: 1px solid var(--background-modifier-border); color: var(--text-muted); cursor: pointer; }
+.qn-kind.is-on, .qn-filter.is-on { background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); border-color: var(--interactive-accent); color: var(--text-normal); }
+.qn-filter small { margin-left: 5px; opacity: .7; }
+.qn-date { font-size: .85em; padding: 1px 6px; height: auto; }
+.qn-add { font-size: .85em; padding: 3px 12px; height: auto; }
+.qn-ref { all: unset; cursor: pointer; font-size: .8em; color: var(--text-faint); padding: 1px 2px; }
+.qn-ref.is-on { color: var(--text-muted); } .qn-ref b { font-weight: 600; }
+.qn-ref.is-hidden { display: none; }
+.qn-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.qn-search { width: 100%; font-size: .9em; }
+.qn-list { display: flex; flex-direction: column; gap: 6px; }
+.qn-empty { color: var(--text-faint); text-align: center; padding: 18px 8px; font-style: italic; }
+.qn-item { position: relative; display: flex; gap: 8px; align-items: flex-start; padding: 8px 8px 6px; border-radius: 9px; border: 1px solid var(--background-modifier-border); background: var(--background-primary); border-left: 3px solid var(--background-modifier-border); }
+.qn-item.is-reminder { border-left-color: var(--interactive-accent); }
+.qn-item.due-today { border-left-color: var(--color-orange); }
+.qn-item.due-overdue { border-left-color: var(--color-red); }
+.qn-item.is-pinned { background: color-mix(in srgb, var(--interactive-accent) 6%, var(--background-primary)); }
+.qn-item.is-done { opacity: .6; } .qn-item.is-done .qn-text { text-decoration: line-through; }
+.qn-check { margin-top: 3px; flex: none; }
+.qn-dot { font-size: .85em; margin-top: 1px; flex: none; opacity: .75; }
+.qn-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.qn-text { font-family: var(--font-text); line-height: 1.45; overflow-wrap: anywhere; cursor: text; }
+.qn-text > :first-child { margin-top: 0; } .qn-text > :last-child { margin-bottom: 0; } .qn-text p { margin: 0 0 .4em; }
+.qn-edit { width: 100%; resize: vertical; font-family: var(--font-text); font-size: var(--font-ui-small); }
+.qn-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: .78em; color: var(--text-faint); }
+.qn-chip { padding: 0 7px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-muted); white-space: nowrap; }
+.qn-refchip { cursor: pointer; } .qn-refchip:hover { color: var(--text-accent); } .qn-refchip.is-gone { text-decoration: line-through; cursor: default; }
+.qn-duechip.due-today { background: color-mix(in srgb, var(--color-orange) 20%, transparent); color: var(--color-orange); font-weight: 600; }
+.qn-duechip.due-overdue { background: color-mix(in srgb, var(--color-red) 20%, transparent); color: var(--color-red); font-weight: 600; }
+.qn-actions { display: flex; gap: 0; opacity: 0; transition: opacity .12s; flex: none; }
+.qn-item:hover .qn-actions, .qn-item:focus-within .qn-actions, .is-mobile .qn-actions { opacity: 1; }
+.qn-act { padding: 2px; height: auto; } .qn-act svg { width: 14px; height: 14px; }
+.qn-item.is-pinned .qn-actions .qn-act:first-child { opacity: 1; }

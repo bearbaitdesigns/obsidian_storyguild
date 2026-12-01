@@ -3,7 +3,7 @@
    ===================================================================== */
 class StoryguildPlugin extends Plugin {
   async onload() {
-    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.bookStats = bookStats; HOST.liveWords = liveWords; HOST.arcTab = arcTab; HOST.renderArc = renderArc; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
+    SG = this; startAutoGrow(this); HOST.plugin = this; HOST.sharedWords = sharedWords; HOST.coverPath = coverPath; HOST.sectionPills = sectionPills; HOST.sidePills = sidePills; HOST.booksButton = booksButton; HOST.povToggle = povToggle; HOST.currentBookTodo = currentBookTodo; HOST.isBookTodoFile = isBookTodoFile; HOST.inOtherBook = inOtherBook; HOST.bookStats = bookStats; HOST.liveWords = liveWords; HOST.arcTab = arcTab; HOST.renderArc = renderArc; HOST.povOptions = povOptions; HOST.addPwPovByName = addPwPovByName; HOST.pickPovName = (cb) => new PovNamePick(cb).open(); this.povToggleForTest = povToggle; HOST.isPhone = isPhone; HOST.phoneBoard = phoneBoard; HOST.canvasFiles = canvasFiles; HOST.encTools = encTools; HOST.encPreview = encPreview; HOST.encEnhance = encEnhance; 
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);
@@ -20,10 +20,16 @@ class StoryguildPlugin extends Plugin {
     this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
+    this.registerView(VIEW_QN, (leaf) => new StoryNotesView(leaf));
     installWordwrightDraftsmith(this);
     this.addRibbonIcon('feather', 'Open Draftsmith', () => this.openDraftsmith());
     const cmd = (id, name, fn) => this.addCommand({ id, name, callback: fn });
     cmd('open-draftsmith', 'Open Draftsmith', () => this.openDraftsmith());
+    this.addRibbonIcon('sticky-note', 'Story notes', () => openStoryNotes());
+    cmd('open-story-notes', 'Open story notes (quick notes and reminders)', () => openStoryNotes());
+    cmd('add-story-note', 'Add a quick story note', () => openStoryNotes(true));
+    this.addCommand({ id: 'story-note-from-selection', name: 'Add a story note about this note (uses the selected text)', editorCallback: (ed) => quickNoteFromSelection(ed, 'note') });
+    this.addCommand({ id: 'story-reminder-from-selection', name: 'Add a story reminder about this note (uses the selected text)', editorCallback: (ed) => quickNoteFromSelection(ed, 'reminder') });
     cmd('new-chapter', 'Draftsmith: new chapter', () => newChapterModal(ensureProject()));
     cmd('start-draft', 'Draftsmith: start a new manuscript draft', () => { const p = ensureProject(); new ConfirmModal(`Start draft #${p.draft + 1}?`, 'A copy of every chapter note is saved as a snapshot first.', 'Start draft', () => startManuscriptDraft(p, '', false)).open(); });
     cmd('publish', 'Draftsmith: publish with the current settings', () => compileProject(ensureProject()));
@@ -69,6 +75,7 @@ class StoryguildPlugin extends Plugin {
     const anyOld = Object.values(found).some(Boolean);
     if (this.data.migration.state === 'new' && !anyOld) { this.data.migration = { state: 'done', mode: 'none', at: new Date().toISOString() }; this.saveSoon(); }
     await this.loadSections();
+    setTimeout(() => { try { const n = qnDueCount(); const t = isoDay(new Date()); if (n && DS().ui.qnNotified !== t) { DS().ui.qnNotified = t; this.saveSoon(); const nt = new Notice('', 9000); nt.noticeEl.append(`⏰ ${n} story reminder${n === 1 ? '' : 's'} due. `, el('a', { href: '#', onclick: (e) => { e.preventDefault(); openStoryNotes(); nt.hide(); } }, 'Open story notes')); } } catch (e) { console.error(e); } }, 3500);
     // carry POVs over on every start: Plot Weaver and chapter POVs onto character sheets (aliases too), card POVs onto chapters without one
     if (HOST.world || HOST.plot) setTimeout(async () => { try { await migrateCharacterAliases(); if (HOST.world) await migratePantheonGods(); await new Promise((r) => setTimeout(r, 400)); await syncPovCharacters({ quiet: true }); if (HOST.world) await cleanupPovTags(); if (HOST.world) await relBackfill(); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
     if (this.data.migration.state === 'new' && anyOld) new MigrationModal(found, false).open();
@@ -127,7 +134,7 @@ class StoryguildPlugin extends Plugin {
 
   /** Redraw Draftsmith. A hidden Draftsmith (another tab in front) only notes that it needs a redraw, and does it when shown. */
   refreshDraftsmith() { for (const l of this.app.workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView) { const ce = l.view.containerEl; if (ce && typeof ce.isShown === 'function' && !ce.isShown()) { l.view._stale = true; continue; } l.view._stale = false; l.view.render(); if (l.updateHeader) l.updateHeader(); } }
-  refreshDraftsmithSoon() { clearTimeout(this._timers.__ds); this._timers.__ds = setTimeout(() => this.refreshDraftsmith(), 300); }
+  refreshDraftsmithSoon() { clearTimeout(this._timers.__ds); this._timers.__ds = setTimeout(() => { this.refreshDraftsmith(); try { refreshStoryNotes(); } catch (e) { console.error(e); } }, 300); }
   refreshAll() { this.refreshDraftsmithSoon(); if (HOST.world) HOST.world.refreshSoon(150); if (HOST.plot) HOST.plot.refreshViewsSoon(); }
 
   async openDraftsmith() {

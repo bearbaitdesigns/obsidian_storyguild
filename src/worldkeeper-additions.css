@@ -141,7 +141,9 @@
 .wk .cl-saycell { white-space: nowrap; }
 .wk .cl-cellflex { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .wk .cl-cellflex input { flex: 1; min-width: 0; }
-.wk .ww-phrases .cl-saycell { display: flex; align-items: center; gap: 2px; }
+.wk .ww-phrases td { vertical-align: middle; }
+.wk .ww-phrases .cl-saycell { white-space: normal; }
+.wk .ww-phrases .cl-saycell .cl-cellflex { display: flex; align-items: center; gap: 2px; }
 .wk input.cl-say { font-family: var(--font-interface); font-size: .9em; letter-spacing: .02em; }
 .wk input.cl-say::placeholder { color: var(--text-muted); opacity: .85; }
 .wk .cl-hear { flex: none; padding: 2px 6px; background: transparent; box-shadow: none; border: 0; font-size: .9em; cursor: pointer; opacity: .75; }

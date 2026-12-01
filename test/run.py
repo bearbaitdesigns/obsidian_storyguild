@@ -445,6 +445,10 @@ async def main():
           await tab('Links'); out.linksCard = box.textContent.includes('Spoken as');
           return out; }""")
         print('13. conlang note:', json.dumps(r, ensure_ascii=False))
+        await ev("async () => { const box = document.querySelector('.ww-test'); [...box.querySelectorAll('.ww-subnav button')].find(b => b.textContent.includes('Phrasebook')).click(); await new Promise(r => setTimeout(r, 400)); const ps = box.querySelectorAll('.ww-phrases tbody tr input.ww-w'); if (ps[1]) { ps[1].value = 'feezahzh hee-ah varo tellimar'; } box.querySelector('.ww-phrases').scrollIntoView(); }")
+        tbl = await page.query_selector('.ww-phrases')
+        if tbl: await tbl.screenshot(path=f'{OUT}/13b-phrases.png')
+        await ev("async () => { const box = document.querySelector('.ww-test'); [...box.querySelectorAll('.ww-subnav button')].find(b => b.textContent.includes('Names')).click(); await new Promise(r => setTimeout(r, 300)); }")
         cf = await ev("(p) => app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(p)).frontmatter", CONLANG)
         assert r['title'] == 'Old Tide' and 'Old Tide' in r['lang'] and len(r['tabs']) == 11 and r['groups'][:2] == ['Nouns', 'Verbs'] and (r['added'] > 0 or 'Every starter meaning' in r['addNotice']) and r['features'] == 10 and r['pron'] == 5
         assert all('-' in x or '=' in x for x in r['numex']) and r['phrases'] == 16 and r['names'] > 0 and r['linksCard'] and cf['grammar']['gender'] and len(cf['phrases']) == 16 and len(cf['names']) == 1, cf.get('grammar')
@@ -769,19 +773,24 @@ async def main():
         print('15v. per-book to-dos:', json.dumps(r, ensure_ascii=False)[:900])
         assert 'Book one task' in r['one'] and 'World task' in r['one'] and 'Fix book two prologue' not in r['one'] and 'Book one task' not in r['two'] and 'World task' in r['two'] and 'Fix book two prologue' in r['two'], r
         assert 'Book one task' in r['f1'] and 'World task' not in r['f1'] and 'World task' in r['fw'] and 'Book one task' not in r['fw'] and 'Fix book two prologue' not in r['oneAgain'], r
-        # 15w. "Say it" on a PC whose browser speech has no voices (Linux): falls back to espeak-ng / espeak / spd-say
-        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const calls = [];
-          const real = window.speechSynthesis; const RU = window.SpeechSynthesisUtterance; window.SpeechSynthesisUtterance = function (t) { this.text = t; }; Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: { getVoices: () => [], addEventListener() {}, cancel() {}, speak() { calls.push('browser'); } } });
-          window.__sgExecFile = (cmd, args, opts, cb) => { calls.push(cmd + ' ' + args[args.length - 1]); setTimeout(() => cb(cmd === 'espeak' ? null : Object.assign(new Error('nope'), { code: 'ENOENT' })), 5); return { on() {} }; };
-          const ok1 = await SGP.api.speak('ka-ʼel'); const first = calls.slice();
+        # 15w. "Say it" on Linux: espeak-ng renders a WAV that Obsidian plays; falls through missing tools; browser voice elsewhere
+        r = await ev("""async () => { const calls = []; const played = [];
+          const realProc = window.process; window.process = { platform: 'linux', env: {} };
+          const RA = window.Audio; window.Audio = function (src) { this.src = src; this.play = async () => { played.push(src.slice(0, 5)); }; this.pause = () => {}; };
+          const RU = window.SpeechSynthesisUtterance; window.SpeechSynthesisUtterance = function (t) { this.text = t; }; const real = window.speechSynthesis;
+          const setVoices = (v) => Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: { getVoices: () => v, addEventListener() {}, cancel() {}, speak() { calls.push('browser'); } } });
+          setVoices([{ lang: 'en-US', name: 'silent linux voice' }]);
+          window.__sgExecFile = (cmd, args, opts, cb) => { calls.push(cmd + (args.includes('--stdout') ? ' wav' : '')); setTimeout(() => cmd === 'espeak-ng' ? cb(Object.assign(new Error('x'), { code: 'ENOENT' })) : cmd === '/usr/bin/espeak-ng' ? cb(null, new Uint8Array(400)) : cb(Object.assign(new Error('x'), { code: 'ENOENT' })), 5); return { on() {} }; };
+          const ok1 = await SGP.api.speak('ka-el'); const first = calls.slice(); const p1 = played.slice();
           calls.length = 0; const ok2 = await SGP.api.speak('torva'); const second = calls.slice();
-          window.__sgExecFile = (cmd, args, opts, cb) => { calls.push(cmd); setTimeout(() => cb(Object.assign(new Error('nope'), { code: 'ENOENT' })), 5); return { on() {} }; };
-          calls.length = 0; const ok3 = await SGP.api.speak('miru'); const none = calls.slice(); const note = (window.__notices || []).find(t => /espeak-ng/.test(t)) || '';
-          Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: { getVoices: () => [{ lang: 'en-US', name: 'x' }], addEventListener() {}, cancel() {}, speak() { calls.push('browser'); } } }); calls.length = 0; const ok4 = await SGP.api.speak('ilu'); const withVoice = calls.slice();
-          Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: real }); window.SpeechSynthesisUtterance = RU; delete window.__sgExecFile;
-          return { ok1, first, ok2, second, ok3, none, note: !!note, ok4, withVoice }; }""")
+          window.__sgExecFile = (cmd, args, opts, cb) => { calls.push(cmd); setTimeout(() => cb(Object.assign(new Error('x'), { code: 'ENOENT' })), 2); return { on() {} }; };
+          setVoices([]); calls.length = 0; window.__notices = []; const ok3 = await SGP.api.speak('miru'); const note = (window.__notices || []).find(t => /espeak-ng/.test(t)) || '';
+          window.process = { platform: 'win32', env: {} }; setVoices([{ lang: 'en-US', name: 'x' }]); calls.length = 0; const ok4 = await SGP.api.speak('ilu'); const win = calls.slice();
+          const test = await SGP.api.testSay();
+          Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: real }); window.SpeechSynthesisUtterance = RU; window.Audio = RA; window.process = realProc; delete window.__sgExecFile;
+          return { ok1, first, p1, ok2, second, ok3, note: !!note, ok4, win, test: test.tool }; }""")
         print('15w. say it:', json.dumps(r, ensure_ascii=False))
-        assert r['ok1'] and r['first'] == ['espeak-ng ka ʼel', 'espeak ka ʼel'] and r['ok2'] and r['second'] == ['espeak torva'] and not r['ok3'] and r['note'] and r['ok4'] and r['withVoice'] == ['browser'], r
+        assert r['ok1'] and r['first'] == ['espeak-ng wav', '/usr/bin/espeak-ng wav'] and r['p1'] == ['blob:'] and 'browser' not in r['first'] and r['ok2'] and r['second'] == ['/usr/bin/espeak-ng wav'] and not r['ok3'] and r['note'] and r['ok4'] and r['win'] == ['browser'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

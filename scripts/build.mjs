@@ -209,6 +209,8 @@ wk = patch(wk, 'wk:say-it-linux', `function speakSay(text) {
   if (typeof HOST !== 'undefined' && HOST.speak) { if (!text) return false; HOST.speak(text); return true; }
   try { if (!window.speechSynthesis || !text) return false;`);
 wk = patch(wk, 'wk:say-it-can', `const canSpeak = () => { try { return !!window.speechSynthesis; } catch (e) { return false; } };`, `const canSpeak = () => { try { return !!window.speechSynthesis || (typeof HOST !== 'undefined' && !!HOST.speak); } catch (e) { return false; } };`);
+// Phrases table: the Say-it cell stays a table cell (a flex box inside), so rows and the ✕ column line up
+wk = patch(wk, 'wk:phrases-saycell', `h('td', { class: 'cl-saycell' }, h('span', { class: 'cs-hint' }, said), canSpeak() && said ? h('button', { class: 'cl-hear', onclick: () => speakSay(said) }, '🔊') : null)`, `h('td', { class: 'cl-saycell' }, h('div', { class: 'cl-cellflex' }, h('span', { class: 'cs-hint' }, said), canSpeak() && said ? h('button', { class: 'cl-hear', onclick: () => speakSay(said) }, '🔊') : null))`);
 // POV characters: a toggle on character sheets (pov: true), shared with Draftsmith and Plot Weaver
 wk = patch(wk, 'wk:pov-toggle', `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null));`,
   `badge && fm[badge.key] ? h('span', { class: 'cs-badge' }, String(arr(fm[badge.key])[0])) : null, id === 'character' && typeof HOST !== 'undefined' && HOST.povToggle ? HOST.povToggle(f, fm) : null));`);

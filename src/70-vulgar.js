@@ -106,11 +106,92 @@ function vgParseTex(text) {
 }
 function vgParseJson(text) {
   let data; try { data = JSON.parse(text); } catch (e) { return null; }
+  if (data && typeof data === 'object' && data.words && typeof data.words.value === 'string' && (data.anglicizedName || data.settingsVersion || data.derivedWords)) return vgParseVulgarSave(data);
   let best = [];
   const walk = (x, depth) => { if (depth > 6 || !x || typeof x !== 'object') return; if (Array.isArray(x) && x.length && x.every((y) => y && typeof y === 'object' && !Array.isArray(y))) { if (x.length > best.length) best = x; } for (const v of Object.values(x)) walk(v, depth + 1); };
   walk(data, 0); if (!best.length) return null;
   const keys = [...new Set(best.flatMap((o) => Object.keys(o)))]; const rows = [keys, ...best.map((o) => keys.map((k) => (typeof o[k] === 'object' ? '' : String(o[k] ?? ''))))];
   const g = vgGuessColumns(rows); return { name: vgClean(data.name || data.languageName || data.title || ''), rows, guess: g, ...vgRowsToEntries(rows, g.map, true), format: 'JSON' };
+}
+/* ---------- Vulgar's own save file (.vulgar / .txt): settings + dictionary + derived words + grammar ---------- */
+const VG_VOWEL_END = /[aeiouyàèìòùáéíóúâêîôûäëïöüāēīōūæøœə]$/i;
+const vgVal = (d, k) => (d && d[k] && typeof d[k] === 'object' ? d[k].value ?? d[k].radioID ?? '' : '');
+/** "IF V# THEN -d ELSE -ud" / "-àd" / "ka-" applied to a word */
+function vgApplyAffix(word, rule) {
+  let r = String(rule || '').trim(); const m = r.match(/^IF\s+V#\s+THEN\s+(\S+)\s+ELSE\s+(\S+)$/i);
+  if (m) r = VG_VOWEL_END.test(word) ? m[1] : m[2];
+  if (!r || r === '-') return word;
+  if (r.startsWith('-')) return word + r.slice(1);
+  if (r.endsWith('-')) return r.slice(0, -1) + word;
+  return word + r;
+}
+/** Wordwright's affix (the form after a consonant) and a note on the vowel form */
+function vgAffixInfo(rule) { const m = String(rule || '').trim().match(/^IF\s+V#\s+THEN\s+(\S+)\s+ELSE\s+(\S+)$/i); if (m) return { affix: m[2], note: `${m[1]} after a vowel` }; return { affix: String(rule || '').trim(), note: '' }; }
+function vgParseVulgarSave(d) {
+  const name = vgClean(vgVal(d, 'anglicizedName') || vgVal(d, 'ipaLangName'));
+  const genders = String(vgVal(d, 'nounGenders') || '').split(/\r?\n|,/).map(vgClean).filter(Boolean);
+  const gShort = (i) => { const g = (genders[i] || '').toLowerCase(); return g.startsWith('masc') ? 'm' : g.startsWith('fem') ? 'f' : g.startsWith('neu') ? 'n' : String(i + 1); };
+  const posOf = (p) => { const k = String(p || '').trim().toLowerCase(); if (k === 'nm') return ['noun', gShort(0)]; if (k === 'nf') return ['noun', gShort(1)]; if (k === 'nnt' || k === 'nn') return ['noun', gShort(2)]; return [vgPos(k) || (k ? 'particle' : 'noun'), '']; };
+  const clean = (w) => String(w || '').replace(/[ˈˌ⁠​­]/g, '').trim();
+  const raw = String(vgVal(d, 'words') || '').normalize('NFC').split(/\r?\n/).map((ln) => ln.match(/^(.+?)\s*:\s*([^=]*?)\s*=\s*(.*)$/)).filter(Boolean).map((m) => ({ en: vgClean(m[1]), posRaw: vgClean(m[2]), con: m[3].trim() }));
+  const hw = new Map(); for (const x of raw) for (const y of x.en.toLowerCase().split(/\s*,\s*/).map((z) => z.replace(/\s*\(.*\)$/, ''))) hw.set(y, (hw.get(y) || 0) + 1);
+  const headwords = { has: (k) => (hw.get(k) || 0) > 0, other: (k) => (hw.get(k) || 0) > 1 };
+  const entries = []; const swapped = [];
+  for (const x of raw) {
+    let en = x.en, con = clean(x.con); if (!con) continue;
+    // a line typed the other way round (word : pos = meaning): the right-hand side reads as English
+    let maybe = false;
+    if (!/\s/.test(en) && !headwords.other(en.toLowerCase())) {
+      if (/\s/.test(con)) { [en, con] = [con, en]; swapped.push(con); }       // "kark = great warrior": clearly the wrong way round
+      else if (headwords.has(con.toLowerCase()) && !/^[A-Z]/.test(en)) maybe = true; // "kark = great" or "car = cake"? the writer decides
+    }
+    const [pos, gender] = posOf(x.posRaw); const e = { word: con, pos, posRaw: x.posRaw, meaning: en }; if (gender) e.gender = gender; if (maybe) e.maybeSwapped = true; entries.push(e);
+  }
+  // derived words: built from the dictionary with Vulgar's affixes and compounds
+  const affixRules = {}; for (const ln of String(vgVal(d, 'derivationalAffixes') || '').split(/\r?\n/)) { const m = ln.match(/^\s*([A-Z0-9.]+)\s*=\s*(.+)$/); if (m) affixRules[m[1]] = m[2].trim(); }
+  const keyOf = (s) => s.toLowerCase().replace(/_/g, ' ').trim();
+  const lookup = new Map(); const remember = (meaning, pos, word) => { for (const part of meaning.toLowerCase().split(/\s*,\s*/)) { for (const k of [part, part.replace(/\s*\(.*\)$/, '')]) { if (!lookup.has(k)) lookup.set(k, []); lookup.get(k).push({ pos, word }); } } };
+  for (const e of entries) remember(e.meaning, e.pos, e.word);
+  const find = (ref) => { const m = ref.match(/^(.+?)(?::(n|v|adj|adv|prep|pron|det|num|conj))?$/); const k = keyOf(m[1]); const want = m[2] ? (m[2] === 'n' ? 'noun' : vgPos(m[2])) : ''; const hits = lookup.get(k) || []; const h = (want && hits.find((x) => x.pos === want)) || hits[0]; return h ? h.word : null; };
+  const build = (formula) => {
+    let out = '';
+    for (const tok of formula.trim().split(/\s+/)) {
+      const parts = tok.split('-'); let word = ''; const affixes = [];
+      for (const pt of parts) { if (/^[A-Z][A-Z0-9.]*$/.test(pt) && affixRules[pt] !== undefined) affixes.push(pt); else { const w = find(pt); if (w == null) return null; word += w; } }
+      for (const a of affixes) word = vgApplyAffix(word, affixRules[a]);
+      out += word;
+    }
+    return out || null;
+  };
+  const pending = String(vgVal(d, 'derivedWords') || '').normalize('NFC').split(/\r?\n/).map((ln) => ln.match(/^(.+?)\s*:\s*([^=]*?)\s*=\s*(.+)$/)).filter(Boolean).map((m) => ({ en: vgClean(m[1]), posRaw: vgClean(m[2]), f: m[3].trim() }));
+  const derived = []; let left = pending;
+  for (let pass = 0; pass < 4 && left.length; pass++) {
+    const next = [];
+    for (const x of left) { const w = build(x.f); if (!w) { next.push(x); continue; } const [pos, gender] = posOf(x.posRaw); const e = { word: w, pos, posRaw: x.posRaw, meaning: x.en, derived: x.f }; if (gender) e.gender = gender; derived.push(e); remember(e.meaning, e.pos, e.word); }
+    left = next;
+  }
+  // stress: where the ˈ falls in multi-syllable words
+  const tally = { first: 0, last: 0, penult: 0 };
+  for (const x of raw) { const w = x.con; if (!w.includes('ˈ')) continue; const syl = (w.replace(/[ˈˌ]/g, '').toLowerCase().match(/[aeiouyàèìòùáéíóúâêîôûäëïöü]+/g) || []).length; if (syl < 3) continue; const before = (w.split('ˈ')[0].toLowerCase().match(/[aeiouyàèìòùáéíóúâêîôûäëïöü]+/g) || []).length; if (before === 0) tally.first++; else if (before === syl - 1) tally.last++; else if (before === syl - 2) tally.penult++; }
+  const stress = Object.entries(tally).sort((a, b) => b[1] - a[1])[0]; const two = raw.filter((x) => x.con.includes('ˈ') && (x.con.replace(/[ˈˌ]/g, '').match(/[aeiouyàèìòùáéíóúâêîôûäëïöü]+/gi) || []).length === 2); const twoLast = two.filter((x) => (x.con.split('ˈ')[0].match(/[aeiouyàèìòùáéíóúâêîôûäëïöü]+/gi) || []).length === 1).length;
+  const stressMode = stress[1] ? stress[0] : two.length ? (twoLast > two.length / 2 ? 'last' : 'first') : '';
+  // grammar tables (Vulgar's grammar editor): endings for tense, number, person, gender…
+  const gtext = Array.isArray((d.grammarEditor || {}).ops) ? d.grammarEditor.ops.map((o) => (typeof o.insert === 'string' ? o.insert : '')).join('') : '';
+  const affixes = []; let gpos = '', rows = [];
+  for (const ln of gtext.split('\n')) {
+    let m = ln.match(/^part-of-speech\s*=\s*(.+)$/i); if (m) { gpos = vgPos(m[1]) || m[1].trim(); continue; }
+    m = ln.match(/^rows\s*=\s*(.+)$/i); if (m) { rows = m[1].split('/').map((r) => vgClean(r)); continue; }
+    m = ln.match(/^\s*([A-Za-z0-9]+)\s*~\s*(.*?)\s*=\s*(.*)$/); if (!m || !m[3].trim()) continue;
+    const code = m[1]; const row = rows.find((r) => (r.replace(/[^A-Z0-9]/g, '') || r.split(' ')[0].replace(/\D/g, '')) === code.toUpperCase() || r.toLowerCase().startsWith(code.toLowerCase())) || code;
+    const label = /^\d/.test(row) ? row.toLowerCase() : row.toLowerCase().replace(/^past$/, 'past tense').replace(/^future$/, 'future tense').replace(/^present$/, 'present tense');
+    const info = vgAffixInfo(m[3]); if (!info.affix || info.affix === '-') continue;
+    affixes.push({ affix: info.affix, meaning: `${label}${gpos ? ` (${gpos === 'noun' ? 'nouns' : gpos === 'verb' ? 'verbs' : gpos === 'adj' ? 'describing words' : gpos})` : ''}${info.note ? ` · ${info.note}` : ''}`, type: info.affix.endsWith('-') ? 'prefix' : 'suffix' });
+  }
+  const wo = vgVal(d, 'wordOrder'); const adj = String(vgVal(d, 'adjectiveOrder'));
+  return { name, entries: [...entries, ...derived], skipped: 0, format: 'Vulgar save file', vulgar: {
+    genders: genders.map((g, i) => ({ name: g.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/(?<=\w)T(?=er\b)/, 't'), short: gShort(i), marker: '', type: 'suffix' })),
+    affixes, wordOrder: /^[SOV]{3}$/.test(wo) ? wo : '', adjPos: /after/i.test(adj) ? 'After the noun (house red)' : /before/i.test(adj) ? 'Before the noun (red house)' : '', stress: stressMode,
+    base: entries.length, derived: derived.length, unbuilt: left.map((x) => x.en), swapped, maybe: entries.filter((e) => e.maybeSwapped) } };
 }
 /** read a Vulgar export (or any word list) */
 function vgParse(text, fileName = '') {
@@ -133,7 +214,7 @@ function vgFinish(entries) {
     if (!word || !meaning) continue;
     if (e.pos === 'verb') meaning = meaning.replace(/^to\s+/i, '').replace(/([,;]\s*)to\s+/gi, '$1');
     const k = word.toLowerCase() + '|' + meaning.toLowerCase(); if (seen.has(k)) continue; seen.add(k);
-    const x = { word, pos: e.pos || 'noun', meaning }; if (e.ipa) x.ipa = e.ipa; out.push(x);
+    const x = { word, pos: e.pos || 'noun', meaning }; if (e.ipa) x.ipa = e.ipa; if (e.gender) x.gender = e.gender; out.push(x);
   }
   return out;
 }
@@ -161,15 +242,29 @@ class VulgarImportModal extends ob.Modal {
       el('div', { class: 'ds-row' }, btn('📂 Choose a file…', () => this.readFile(), 'mod-cta'), this.fileName ? el('span', { class: 'ds-hint' }, this.fileName) : null),
       pasted, el('div', { class: 'ds-row' }, btn('Read pasted text', () => { if (!pasted.value.trim()) return; this.fileName = ''; this.text = pasted.value; this.parse(); })));
     const r = this.res; if (!r) return;
-    const words = vgFinish(r.entries);
+    const vg = r.vulgar; if (vg && this.withDerived === undefined) this.withDerived = true;
+    const words = vgFinish(vg && !this.withDerived ? r.entries.filter((e) => !e.derived) : r.entries);
     put(c, el('h4', { class: 'vg-h' }, `${words.length} word${words.length === 1 ? '' : 's'} found`, el('small', {}, ` · read as ${r.format}${r.skipped ? ` · ${r.skipped} line${r.skipped === 1 ? '' : 's'} skipped (no word or meaning)` : ''}`)));
+    if (vg) {
+      const bits = [`${vg.base} dictionary words`, vg.derived ? `${vg.derived} derived words built with ${r.name || 'the language'}’s affixes and compounds` : '', vg.genders.length ? `${vg.genders.length} noun genders (${vg.genders.map((g) => g.name).join(', ')})` : '', vg.affixes.length ? `${vg.affixes.length} word endings from the grammar tables` : '', vg.wordOrder ? `word order ${vg.wordOrder}` : '', vg.adjPos ? (/after/i.test(vg.adjPos) ? 'describing words after the noun' : 'describing words before the noun') : '', vg.stress ? `stress on the ${vg.stress === 'penult' ? 'second-to-last' : vg.stress} syllable` : ''].filter(Boolean);
+      const cb = el('input', { type: 'checkbox', checked: this.withDerived !== false }); cb.addEventListener('change', () => { this.withDerived = cb.checked; this.draw(); });
+      put(c, el('div', { class: 'vg-extra' }, el('div', {}, 'From the save file: ', bits.join(' · '), '.'),
+        vg.derived ? el('label', { class: 'vg-check' }, cb, ` Include the ${vg.derived} derived words`) : null,
+        vg.unbuilt.length ? el('div', { class: 'ds-hint' }, `${vg.unbuilt.length} derived word${vg.unbuilt.length === 1 ? '' : 's'} couldn’t be built (a part isn’t in the dictionary): ${vg.unbuilt.slice(0, 8).join(', ')}${vg.unbuilt.length > 8 ? '…' : ''}.`) : null,
+        vg.swapped.length ? el('div', { class: 'ds-hint' }, `${vg.swapped.length} line${vg.swapped.length === 1 ? ' was' : 's were'} written the other way round in Vulgar (word : meaning) and ${vg.swapped.length === 1 ? 'was' : 'were'} turned around: ${vg.swapped.slice(0, 6).join(', ')}.`) : null,
+        vg.maybe.length ? el('details', { class: 'vg-maybe', open: vg.maybe.some((e) => e.flipped) }, el('summary', {}, `${vg.maybe.length} line${vg.maybe.length === 1 ? '' : 's'} might be written the other way round (tick to turn around)`),
+          el('div', { class: 'ds-hint' }, 'Shown as Vulgar has them: word = meaning. In each, the word also reads as an English word from the dictionary. Most are right (cake = “car” is a real word); tick only the ones typed backwards, like great = “kark”, and it becomes kark = “great”.'),
+          el('div', { class: 'vg-maybe-list' }, vg.maybe.map((e) => { const cb2 = el('input', { type: 'checkbox', checked: !!e.flipped }); cb2.addEventListener('change', () => { [e.word, e.meaning] = [e.meaning, e.word]; e.flipped = cb2.checked; this.draw(); });
+            return el('label', { title: e.flipped ? 'Turned around' : 'As written in Vulgar' }, cb2, el('b', {}, ` ${e.flipped ? e.meaning : e.word}`), ` = “${e.flipped ? e.word : e.meaning}”`); }))) : null));
+    }
     if (r.rows && r.guess) {
       const cols = Math.max(...r.rows.slice(0, 50).map((x) => x.length)); const head = r.guess.hasHeader ? r.rows[0] : [...Array(cols)].map((_, i) => `Column ${i + 1}`);
       const sel = (key, label) => { const s = el('select', { class: 'dropdown' }, el('option', { value: '-1' }, '—'), head.map((h, i) => el('option', { value: String(i), selected: r.guess.map[key] === i }, `${h || 'Column ' + (i + 1)}${!r.guess.hasHeader && r.rows[0][i] ? ` (e.g. ${String(r.rows[0][i]).slice(0, 18)})` : ''}`))); s.addEventListener('change', () => this.remap(key, Number(s.value))); return el('label', { class: 'vg-map' }, el('span', {}, label), s); };
       put(c, el('div', { class: 'vg-maps' }, sel('word', 'Word'), sel('meaning', 'English meaning'), sel('pos', 'Part of speech'), sel('ipa', 'IPA')));
     }
-    if (words.length) put(c, el('div', { class: 'vg-preview' }, el('table', {}, el('thead', {}, el('tr', {}, ['Word', 'IPA', 'Part of speech', 'Meaning'].map((x) => el('th', {}, x)))),
-      el('tbody', {}, words.slice(0, 12).map((e) => el('tr', {}, el('td', {}, e.word), el('td', {}, e.ipa ? `/${e.ipa}/` : ''), el('td', {}, e.pos), el('td', {}, e.meaning))))), words.length > 12 ? el('div', { class: 'ds-hint' }, `…and ${words.length - 12} more`) : null));
+    const hasIpa = words.some((e) => e.ipa); const gname = (e) => (vg && e.gender ? (vg.genders.find((g) => g.short === e.gender) || {}).name || e.gender : '');
+    if (words.length) put(c, el('div', { class: 'vg-preview' }, el('table', {}, el('thead', {}, el('tr', {}, ['Word', hasIpa ? 'IPA' : null, 'Part of speech', 'Meaning'].filter(Boolean).map((x) => el('th', {}, x)))),
+      el('tbody', {}, words.slice(0, 12).map((e) => el('tr', {}, el('td', {}, e.word), hasIpa ? el('td', {}, e.ipa ? `/${e.ipa}/` : '') : null, el('td', {}, e.pos + (gname(e) ? ` (${gname(e).toLowerCase()})` : '')), el('td', {}, e.meaning))))), words.length > 12 ? el('div', { class: 'ds-hint' }, `…and ${words.length - 12} more`) : null));
     else { put(c, el('p', { class: 'ds-hint' }, 'No words could be read. If this is a spreadsheet, pick the Word and Meaning columns above; otherwise try another of Vulgar’s download formats.')); return; }
     const conl = (WorldkeeperModule.storyguild.WW ? WorldkeeperModule.storyguild.conlangs() : []);
     const dest = el('select', { class: 'dropdown' }, el('option', { value: '' }, '✳ A new conlang'), conl.map((f) => el('option', { value: f.path, selected: this.target && this.target.path === f.path }, `Add to ${f.basename}`)));
@@ -189,7 +284,10 @@ class VulgarImportModal extends ob.Modal {
     }
     const L = vgLetters(words);
     let nm = name || 'Imported language'; const taken = (x) => app().vault.getMarkdownFiles().some((g) => g.basename.toLowerCase() === x.toLowerCase()); if (taken(nm)) { let i = 2; while (taken(`${nm} ${i}`)) i++; nm = `${nm} ${i}`; }
-    const f = await W.create(nm, { data: { phonology: { consonants: L.consonants, vowels: L.vowels, maxSyl: L.maxSyl, patterns: 'CV CVC V VC' }, lexicon: words } });
+    const vg = this.res && this.res.vulgar;
+    const ph = { consonants: L.consonants, vowels: L.vowels, maxSyl: L.maxSyl, patterns: 'CV CVC V VC' }; if (vg && vg.stress) ph.stress = vg.stress;
+    const f = await W.create(nm, { data: { phonology: ph, lexicon: words, affixes: vg ? vg.affixes : [], wordOrder: vg && vg.wordOrder ? vg.wordOrder : undefined } });
+    if (f && vg && (vg.genders.length || vg.adjPos)) await api.S.write(f, (x) => { x.grammar = Object.assign({}, x.grammar || {}); if (vg.adjPos) x.grammar.adjPos = vg.adjPos; if (vg.genders.length) { x.grammar.gender = vg.genders.length === 3 ? 'Masculine / feminine / neuter' : vg.genders.length === 2 ? 'Masculine / feminine' : 'Many classes'; x.genders = { classes: vg.genders, markNouns: false, agree: false }; } });
     if (f) { notice(`Imported ${words.length} words into ${f.basename}. Its letters come from the words, so new words will sound alike.`); this.close(); }
   }
 }

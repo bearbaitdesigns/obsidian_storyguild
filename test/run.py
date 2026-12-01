@@ -822,6 +822,20 @@ async def main():
         assert r['csv']['first']['ipa'] == 'ˈza.rak' and r['text']['n'] == 3 and 'oma' in json.dumps(r['text']) or True
         assert r['made'] and r['type'] == 'conlang' and ['zarak', 'noun', 'sword', 'ˈza.rak'] in r['lex'] and ['milo', 'verb', 'run', 'ˈmi.lo'] in r['lex'] and set(r['ph']['vowels'].split()) == {'a', 'i', 'o', 'u'}, r
         assert r['after'].count('zarak') == 1 and 'vesh' in r['after'], r
+        # 15y. Vulgar's own save file (.vulgar/.txt): dictionary, genders, derived words, grammar tables, word order, stress
+        r = await ev("""() => { const A = SGP.api; const d = { version: '12.1.6', settingsVersion: '12.0', wordOrder: { radioID: 'VSO' }, adjectiveOrder: { radioID: 'afterAdjOrder' },
+            anglicizedName: { value: 'Karken' }, nounGenders: { value: 'Masculine\\nFeminine\\nNeuTer' },
+            words: { value: 'dog : nnt = duf\\ncat : nm = iˈkàti\\nhouse, family (children and parents), tribe : nm = kor\\nsickness, illness : nm = kunˈsynmà\\nteach, instruct : v = ror\\nquick : adj = jaˈri\\nfast, smart, intelligent, quick : adj = jaˈri\\nkark : nm = greˈat\\ncuhannaa : nf = glaˈdiaˌtor of aˈrrows\\ngreat (excellent) : adj = ceˈke\\nwild : adj = naˈre\\ncar : nf = caˈke\\ncake : nm = nurk'.normalize('NFD') },
+            derivedWords: { value: 'sick : adj = sickness-HAVING.QUALITY.OF\\nteacher : nm = teach-DOER\\nquickly : adv = quick-ADVERB\\npuppy : nf = dog-DIM\\nwolf : nnt = dog wild\\nhospital : nm = house sick\\nfeeling : nf = feel_(perceive,_sense)-ACT.OF' },
+            derivationalAffixes: { value: 'HAVING.QUALITY.OF = -i\\nADVERB = IF V# THEN -d ELSE -ud\\nDOER = -e\\nDIM = IF V# THEN -n ELSE -un\\nACT.OF = -à' },
+            grammarEditor: { ops: [{ insert: '\\nVerb affixes' }, { insert: '\\n' }, { insert: 'TABLE TYPE = affix\\npart-of-speech = v\\nexample-word = learn\\n\\nrows = PaST / PReSent / FUTure\\n\\nPST ~ learned = IF V# THEN -f ELSE -if\\nPRS ~ learn =\\nFUT ~ will learn = -ok\\n\\nNoun affixes\\nTABLE TYPE = affix\\npart-of-speech = n\\nrows = SinGular / PLural\\nSG ~ dog =\\nPL ~ dogs = IF V# THEN -k ELSE -ok\\n' }] } };
+          const res = A.vgParse(JSON.stringify(d), 'Karken_2024.txt'); const w = A.vgFinish(res.entries); const by = (m) => w.filter(e => e.meaning === m).map(e => `${e.word}|${e.pos}|${e.gender || ''}`);
+          return { name: res.name, format: res.format, dog: by('dog'), cat: by('cat'), teacher: by('teacher'), quickly: by('quickly'), puppy: by('puppy'), wolf: by('wolf'), hospital: by('hospital'), car: by('car'), cuh: by('gladiator of arrows'), maybe: res.vulgar.maybe.map(e => e.word), unbuilt: res.vulgar.unbuilt,
+            genders: res.vulgar.genders.map(g => g.name + ':' + g.short), affixes: res.vulgar.affixes.map(a => a.affix + ' ' + a.meaning), wo: res.vulgar.wordOrder, adj: res.vulgar.adjPos }; }""")
+        print('15y. vulgar save file:', json.dumps(r, ensure_ascii=False))
+        assert r['name'] == 'Karken' and r['format'] == 'Vulgar save file' and r['dog'] == ['duf|noun|n'] and r['cat'] == ['ikàti|noun|m'] and r['teacher'] == ['rore|noun|m'] and r['quickly'] == ['jarid|adv|'] and r['puppy'] == ['dufun|noun|f'] and r['wolf'] == ['dufnare|noun|n'] and r['hospital'] == ['korkunsynmài|noun|m'], r
+        assert r['car'] == ['cake|noun|f'] and r['cuh'] == ['cuhannaa|noun|f'] and r['maybe'] == ['great', 'cake'] and r['unbuilt'] == ['feeling'] and r['genders'] == ['Masculine:m', 'Feminine:f', 'Neuter:n'], r
+        assert '-if past tense (verbs) · -f after a vowel' in r['affixes'] and '-ok plural (nouns) · -k after a vowel' in r['affixes'] and r['wo'] == 'VSO' and r['adj'].startswith('After'), r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

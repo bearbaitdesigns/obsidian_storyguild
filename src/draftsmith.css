@@ -815,3 +815,8 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .vg-preview th, .vg-preview td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
 .vg-preview th { position: sticky; top: 0; background: var(--background-secondary); }
 .vg-go { justify-content: flex-end; margin-top: 10px; }
+.vg-extra { font-size: .88em; padding: 8px 10px; border-radius: 8px; background: var(--background-secondary); margin: 4px 0 8px; display: flex; flex-direction: column; gap: 4px; }
+.vg-check { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.vg-maybe summary { cursor: pointer; font-weight: 600; }
+.vg-maybe-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 10px; margin-top: 4px; max-height: 160px; overflow: auto; }
+.vg-maybe-list label { display: flex; gap: 4px; align-items: center; font-size: .9em; }

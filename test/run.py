@@ -861,6 +861,32 @@ async def main():
         print('15zb. words property:', json.dumps(r))
         assert r['a1']['copied'] == 1 and r['fm1']['words'] == 1234 and r['fm1']['WordCount'] == '1,234' and r['fm1g']['words'] == 50, r
         assert r['a2']['removed'] == 2 and 'WordCount' not in r['fm2'] and r['fm2']['words'] == 1234 and r['fm2g'] == {'words': 50}, r
+        # 15zc. Chapter guide sidebar: the chapter's Plot Weaver cards (summary) and the Plan items linked to it
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const p = SGP.data.manuscript.projects.find(x => x.id === SGP.data.manuscript.activeId) || SGP.data.manuscript.projects[0];
+          const n = SGP.sections.plot.data.novels.find(x => x.id === p.pwNovelId);
+          const f = app.vault.getMarkdownFiles().find(x => x.path.startsWith(p.folder || '') && (app.metadataCache.getFileCache(x)?.frontmatter || {})['plotweaver-chapter'] && n && n.chapters.some(c => c.id === String(app.metadataCache.getFileCache(x).frontmatter['plotweaver-chapter'])));
+          if (!f) return { err: 'no linked chapter', pw: !!n };
+          const secId = String(app.metadataCache.getFileCache(f).frontmatter['plotweaver-chapter']);
+          n.beats.push({ id: 'cgtest1', title: 'The guide card', summary: 'Mara **hides** the key.', plotlineId: n.plotlines[0].id, povId: null, chapterId: secId, status: 'active', order: 999, influences: [] });
+          const other = n.beats.find(b => b.chapterId && b.chapterId !== secId && b.status === 'active'); const other2 = n.beats.filter(b => b.chapterId !== secId && b.status === 'active')[1];
+          n.beats.push({ id: 'cgtest1b', title: 'Same chapter card', summary: '', plotlineId: n.plotlines[0].id, chapterId: secId, status: 'active', order: 998, influences: [] });
+          n.beats.find(b => b.id === 'cgtest1').influences.push({ to: other.id, note: 'Payoff later' }, { to: 'cgtest1b', note: 'same chapter' }); other2.influences.push({ to: 'cgtest1', note: 'Setup earlier' });
+          n.beats.push({ id: 'cgtest2', title: 'Parked card', summary: 'hidden', plotlineId: n.plotlines[0].id, chapterId: secId, status: 'parked', order: 1000, influences: [] });
+          SGP.sections.plot.commit();
+          p.plan = p.plan || {}; p.plan.on = ['savethecat', 'scenes']; p.plan.v = p.plan.v || {}; p.plan.v.savethecat = { b: { catalyst: { t: 'The letter arrives.', ch: f.path }, debate: { t: 'Not linked', ch: '' } } };
+          p.plan.v.scenes = { rows: [{ id: 's1', title: 'Rooftop chase', pov: 'Mara', goal: 'Escape', conflict: 'Hale', ch: f.path }] };
+          await app.workspace.getLeaf(false).openFile(f); await W(200);
+          await app.commands.executeCommandById('storyguild:open-chapter-guide'); await W(600);
+          const root = document.querySelector('.cg-root'); const txt = root ? root.textContent : '';
+          const cards = [...root.querySelectorAll('.cg-card b')].map(x => x.textContent); const plan = [...root.querySelectorAll('.cg-plan .cg-card-h b')].map(x => x.textContent);
+          const strong = txt.includes('hides'); const links = [...root.querySelectorAll('.cg-link')].map(x => x.querySelector('.cg-dir').textContent + ' | ' + x.querySelector('.cg-card-h b').textContent + ' | ' + (x.querySelector('.cg-note') || {}).textContent);
+          other2.influences = other2.influences.filter(i => i.to !== 'cgtest1');
+          n.beats = n.beats.filter(b => !String(b.id).startsWith('cgtest')); SGP.sections.plot.commit(); p.plan.on = []; 
+          return { cards, plan, strong, hasLetter: txt.includes('The letter arrives.'), hasNotLinked: txt.includes('Not linked'), hasGoal: txt.includes('Escape'), parked: txt.includes('Parked card'), links, other: other.title, other2: other2.title }; }""")
+        print('15zc. chapter guide:', json.dumps(r))
+        assert r.get('cards') and 'The guide card' in r['cards'] and r['strong'] and not r['parked'], r
+        assert len(r['links']) == 2 and any(l.startswith('➡ Follows from “The guide card” | ' + r['other']) and l.endswith('Payoff later') for l in r['links']) and any(l.startswith('⬅ Leads into “The guide card” | ' + r['other2']) for l in r['links']), r
+        assert 'Catalyst' in r['plan'] and '1. Rooftop chase' in r['plan'] and r['hasLetter'] and r['hasGoal'] and not r['hasNotLinked'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

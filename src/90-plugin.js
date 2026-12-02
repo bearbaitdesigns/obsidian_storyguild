@@ -21,13 +21,16 @@ class StoryguildPlugin extends Plugin {
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     this.registerView(VIEW_QN, (leaf) => new StoryNotesView(leaf));
+    this.registerView(VIEW_CG, (leaf) => new ChapterGuideView(leaf));
     installWordwrightDraftsmith(this);
     this.addRibbonIcon('feather', 'Open Draftsmith', () => this.openDraftsmith());
     const cmd = (id, name, fn) => this.addCommand({ id, name, callback: fn });
     cmd('open-draftsmith', 'Open Draftsmith', () => this.openDraftsmith());
     this.addRibbonIcon('sticky-note', 'Story notes', () => openStoryNotes());
+    this.addRibbonIcon('compass', 'Chapter guide', () => openChapterGuide());
     cmd('import-vulgar', 'Import a language from Vulgar (Wordwright)', () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } openVulgarImport(); });
     cmd('test-say-it', 'Test the Say it voice (Wordwright)', () => testSayVoice());
+    cmd('open-chapter-guide', 'Open chapter guide (Plot Weaver summary and Plan notes for this chapter)', () => openChapterGuide());
     cmd('open-story-notes', 'Open story notes (quick notes and reminders)', () => openStoryNotes());
     cmd('add-story-note', 'Add a quick story note', () => openStoryNotes(true));
     cmd('remove-old-word-properties', 'Remove old word-count properties (WordCount and similar) — counts stay in “words”', () => migrateWordsProperty(true));
@@ -132,12 +135,12 @@ class StoryguildPlugin extends Plugin {
 
   onunload() { document.body.classList.remove('sg-phone'); untapToHideTips(); stopCollapsibles(); for (const t of Object.values(this._timers)) clearTimeout(t); if (this._saveT) { clearTimeout(this._saveT); this.saveData(this.data); } HOST.world = HOST.plot = null; }
 
-  saveSoon(ms = 400) { clearTimeout(this._saveT); this._saveT = setTimeout(() => { this._saveT = null; this.saveNow(); }, ms); }
+  saveSoon(ms = 400) { clearTimeout(this._saveT); this._saveT = setTimeout(() => { this._saveT = null; this.saveNow(); try { refreshChapterGuide(true); } catch (e) { console.error(e); } }, ms); }
   saveNow() { clearTimeout(this._saveT); this._saveT = null; this._saving = (this._saving || Promise.resolve()).then(() => this.saveData(this.data)).catch((e) => console.error('Storyguild save', e)); return this._saving; }
 
   /** Redraw Draftsmith. A hidden Draftsmith (another tab in front) only notes that it needs a redraw, and does it when shown. */
   refreshDraftsmith() { for (const l of this.app.workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView) { const ce = l.view.containerEl; if (ce && typeof ce.isShown === 'function' && !ce.isShown()) { l.view._stale = true; continue; } l.view._stale = false; l.view.render(); if (l.updateHeader) l.updateHeader(); } }
-  refreshDraftsmithSoon() { clearTimeout(this._timers.__ds); this._timers.__ds = setTimeout(() => { this.refreshDraftsmith(); try { refreshStoryNotes(); } catch (e) { console.error(e); } }, 300); }
+  refreshDraftsmithSoon() { clearTimeout(this._timers.__ds); this._timers.__ds = setTimeout(() => { this.refreshDraftsmith(); try { refreshStoryNotes(); } catch (e) { console.error(e); } try { refreshChapterGuide(true); } catch (e) { console.error(e); } }, 300); }
   refreshAll() { this.refreshDraftsmithSoon(); if (HOST.world) HOST.world.refreshSoon(150); if (HOST.plot) HOST.plot.refreshViewsSoon(); }
 
   async openDraftsmith() {

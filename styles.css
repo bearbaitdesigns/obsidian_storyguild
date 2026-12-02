@@ -831,6 +831,23 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .wk select option:checked, .ds-root select option:checked, .modal select option:checked { background-color: var(--interactive-accent); color: var(--text-on-accent); }
 .wk select optgroup, .modal select optgroup { color: var(--text-muted); font-style: normal; }
 
+/* ---------- Chapter guide sidebar ---------- */
+.cg-sec { display: flex; flex-direction: column; gap: 8px; }
+.cg-h { display: flex; align-items: baseline; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--background-modifier-border); }
+.cg-muted { color: var(--text-muted); font-weight: normal; }
+.cg-card { border-left: 3px solid var(--cg); }
+.cg-card-h { display: flex; align-items: center; gap: 4px; }
+.cg-line { border-color: var(--cg); color: var(--cg); }
+.cg-text { margin-top: 4px; }
+.cg-text p { margin: 0 0 6px; }
+.cg-text > :last-child p:last-child, .cg-text p:last-child { margin-bottom: 0; }
+.cg-field + .cg-field { margin-top: 6px; }
+.cg-lab { display: block; color: var(--text-muted); font-size: var(--font-ui-smaller); text-transform: uppercase; letter-spacing: .04em; }
+.cg-group { display: flex; align-items: center; gap: 4px; font-weight: 600; margin-top: 4px; color: var(--text-muted); }
+.cg-plan { border-left: 3px solid var(--background-modifier-border-hover); }
+.cg-dir { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-bottom: 2px; }
+.cg-note { margin-top: 4px; font-style: italic; color: var(--text-muted); }
+
 /* ---- Worldkeeper ---- */
 /* ==========================================================================
    Worldkeeper — by bearbaitdesigns

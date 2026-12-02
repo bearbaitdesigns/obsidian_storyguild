@@ -1,0 +1,158 @@
+/* =====================================================================
+   Chapter guide: a sidebar that follows the chapter you are writing
+   ---------------------------------------------------------------------
+   • Plot Weaver: the cards in this chapter's board column (or linked to
+     this note), with their summaries, plotline colour and POV.
+   • Plan: every beat, section, crossing or scene in the book's Plan that
+     is linked to this chapter, grouped by structure or method.
+   Read-only; buttons jump to the card on the board or the Plan method.
+   ===================================================================== */
+const VIEW_CG = 'storyguild-chapter-guide';
+
+/** the book whose chapters folder holds this note */
+function cgProjectOf(f) { return f instanceof TFile ? DS().projects.find((p) => f.path.startsWith(chaptersFolder(p) + '/')) || null : null; }
+
+/** Plot Weaver cards for a chapter note: cards in its board column, plus any card linked to the note itself */
+function cgCards(p, f) {
+  const n = linkedNovel(p); if (!n) return { n: null, sec: null, cards: [] };
+  const id = fmOf(f)[DSS().keys.pwChapter]; const sec = id ? (n.chapters || []).find((c) => c.id === String(id)) || null : null;
+  const cards = (n.beats || []).filter((b) => (!b.status || b.status === 'active') && ((sec && b.chapterId === sec.id) || b.notePath === f.path));
+  cards.sort((a, b) => (a.order || 0) - (b.order || 0));
+  return { n, sec, cards };
+}
+
+/** cards elsewhere (other chapters, or other novels in a series) joined to this chapter's cards by an arrow on the board */
+function cgLinked(n, cards) {
+  const novels = plotNovels(); const mine = new Set(cards.map((c) => c.id)); const out = []; const seen = new Set();
+  const secTitle = (nv, b) => { const c = b.chapterId ? (nv.chapters || []).find((x) => x.id === b.chapterId) : null; return c ? c.title || 'Chapter' : b.status && b.status !== 'active' ? (b.status === 'parked' ? 'Later' : 'Archive') : 'No chapter yet'; };
+  const push = (dir, nv, b, via, note) => { const k = `${dir}|${nv.id}|${b.id}|${via.id}`; if (seen.has(k) || (nv.id === n.id && mine.has(b.id))) return; seen.add(k);
+    out.push({ dir, nv, b, via, note: note || '', where: `${nv.id === n.id ? '' : `${nv.title} · `}${secTitle(nv, b)}` }); };
+  for (const c of cards) {
+    for (const inf of c.influences || []) { const nv = inf.novel ? novels.find((x) => x.id === inf.novel) : n; const b = nv && (nv.beats || []).find((x) => x.id === inf.to); if (b) push('out', nv, b, c, inf.note); }
+    for (const nv of novels) for (const b of nv.beats || []) for (const inf of b.influences || []) if (inf.to === c.id && (inf.novel ? inf.novel === n.id : nv.id === n.id)) push('in', nv, b, c, inf.note);
+  }
+  return out;
+}
+
+/** everything in the book's Plan that is linked to this chapter */
+function cgPlanItems(p, path) {
+  const P = planOf(p); const out = []; const seen = new Set();
+  const add = (m, obj, title, sub, fields) => { seen.add(obj); out.push({ m, title, sub, fields: fields.filter(([, t]) => String(t || '').trim()) }); };
+  const F = (x, keys) => keys.map(([k, l]) => [l, Array.isArray(x[k]) ? x[k].join(', ') : x[k]]);
+  for (const id of P.on) {
+    const m = planMethod(id); const v = P.v[id]; if (!m || !v) continue;
+    if (m.beats) for (const [k, name, a, b] of m.beats) { const it = v.b && v.b[k]; if (it && it.ch === path) add(m, it, name, b != null && b - a > 2 ? `${a}–${b}%` : `${a}%`, [['', it.t]]); }
+    if (id === 'multipov') {
+      (v.seq || []).forEach((x, i) => { if (x.ch === path && !x.chOff) add(m, x, `Section ${i + 1}${x.pov ? ` · ${x.pov}` : ''}`, x.chAuto ? 'matched by POV' : '', [['', x.text]]); });
+      (v.meets || []).forEach((x) => { if (x.ch === path) add(m, x, x.name || 'Crossing', (x.who || []).join(', '), [['', x.text]]); });
+    }
+    if (id === 'fff') (v.pairs || []).forEach((x, i) => { if (x.ch === path) add(m, x, `Scene ${i + 1}${x.title ? `: ${x.title}` : ''}`, '', F(x, [['pov', 'Viewpoint'], ['goal', 'Goal'], ['conflict', 'Conflict'], ['outcome', 'Outcome'], ['setback', 'Setback'], ['emotion', 'Emotion'], ['thought', 'Thought'], ['dilemma', 'Dilemma'], ['decision', 'Decision']])); });
+    if (id === 'scenes') (v.rows || []).forEach((r, i) => { if (r.ch === path) add(m, r, `${i + 1}. ${r.title || 'Untitled scene'}`, '', F(r, [['pov', 'POV'], ['goal', 'Goal'], ['conflict', 'Conflict'], ['outcome', 'Outcome'], ['desc', 'Description'], ['summary', 'Summary']])); });
+    // anything else in this method that points at the chapter
+    const walk = (x) => { if (!x || typeof x !== 'object' || seen.has(x)) return; if (Array.isArray(x)) { x.forEach(walk); return; }
+      if (x.ch === path) { const skip = ['id', 'ch', 'chAuto', 'chOff', 'type', 'pct', 'title', 'name']; add(m, x, x.title || x.name || m.name, x.pct ? `${x.pct}%` : '', Object.entries(x).filter(([k, y]) => !skip.includes(k) && typeof y === 'string').map(([k, y]) => [k === 't' || k === 'text' ? '' : k[0].toUpperCase() + k.slice(1), y])); return; }
+      for (const y of Object.values(x)) walk(y); };
+    walk(v);
+  }
+  return out;
+}
+
+async function cgOpenPlan(p, methodId) {
+  DS().activeId = p.id; DS().ui.tab = 'plan'; planOf(p).tab = methodId; SG.saveSoon();
+  await SG.openDraftsmith();
+  for (const l of app().workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView) { planOf(p).tab = methodId; l.view.render(); }
+}
+
+class ChapterGuideView extends ItemView {
+  getViewType() { return VIEW_CG; }
+  getDisplayText() { return 'Chapter guide'; }
+  getIcon() { return 'compass'; }
+  async onOpen() {
+    this.render();
+    this.registerEvent(app().workspace.on('active-leaf-change', () => this.renderIfMoved()));
+    this.registerEvent(app().workspace.on('file-open', () => this.renderIfMoved()));
+    this.registerEvent(app().metadataCache.on('changed', (f) => { if (this.file && f.path === this.file.path) this.renderSoon(); }));
+  }
+  async onClose() { if (this._md) this._md.unload(); this.contentEl.empty(); }
+  current() { const f = app().workspace.getActiveFile(); return f instanceof TFile && f.extension === 'md' ? f : null; }
+  renderIfMoved() { const f = this.current(); if (f && this.file && f.path === this.file.path) return; if (!f && this.file) return; this.render(); }
+  renderSoon() { clearTimeout(this._t); this._t = setTimeout(() => this.render(), 300); }
+  md(text, into, src) { ob.MarkdownRenderer.render(app(), String(text || ''), into, src || '', this._md).catch(() => into.setText(String(text || ''))); }
+  render() {
+    const root = this.contentEl; const keep = root.scrollTop; root.empty(); root.addClass('qn-root', 'cg-root');
+    if (this._md) this._md.unload(); this._md = new ob.Component(); this._md.load();
+    const f = this.current() || this.file || null; this.file = f;
+    const p = f ? cgProjectOf(f) : null;
+    put(root, el('div', { class: 'qn-head' }, el('div', { class: 'qn-title' }, el('span', {}, '🧭 Chapter guide'), el('small', {}, p ? `${f.basename} · ${p.title || 'My Novel'}` : f ? f.basename : 'No note open'))));
+    if (!p) { put(root, el('div', { class: 'qn-empty' }, f ? 'This note isn’t a chapter. Open a chapter from a book’s chapters folder to see its Plot Weaver cards and Plan notes.' : 'Open a chapter to see its Plot Weaver cards and Plan notes.')); return; }
+
+    // Plot Weaver
+    const pw = el('div', { class: 'cg-sec' }); put(root, pw);
+    pw.append(el('div', { class: 'cg-h' }, el('b', {}, '🧶 Plot Weaver')));
+    const { n, sec, cards } = HOST.plot ? cgCards(p, f) : { n: null, sec: null, cards: [] };
+    if (!HOST.plot) pw.append(el('div', { class: 'qn-empty' }, 'Plot Weaver is turned off.'));
+    else if (!n) pw.append(el('div', { class: 'qn-empty' }, 'This book isn’t linked to a Plot Weaver novel.'));
+    else if (!sec && !cards.length) pw.append(el('div', { class: 'qn-empty' }, 'This chapter isn’t linked to a Plot Weaver chapter yet.'));
+    else {
+      if (sec) pw.lastChild.append(el('small', { class: 'cg-muted' }, ` · ${sec.title || 'Chapter'}`));
+      if (!cards.length) pw.append(el('div', { class: 'qn-empty' }, 'No cards in this chapter on the board yet.'));
+      for (const b of cards) {
+        const line = (n.plotlines || []).find((x) => x.id === b.plotlineId); const pov = b.povId ? (n.povs || []).find((x) => x.id === b.povId) : null;
+        const sum = el('div', { class: 'cg-text' }); if (String(b.summary || '').trim()) this.md(b.summary, sum, f.path); else sum.append(el('span', { class: 'cg-muted' }, 'No summary on this card.'));
+        const go = el('button', { class: 'clickable-icon qn-act', 'aria-label': 'Show on the board', title: 'Show on the board' }); ob.setIcon(go, 'arrow-up-right'); go.addEventListener('click', () => HOST.plot.openBoard(n.id, b.id));
+        pw.append(el('div', { class: 'qn-item cg-card', style: { '--cg': (line && line.color) || 'var(--interactive-accent)' } },
+          el('div', { class: 'cg-card-h' }, el('b', {}, b.title || 'Untitled'), el('span', { class: 'qn-grow' }), go),
+          el('div', { class: 'qn-meta' }, line ? el('span', { class: 'qn-chip cg-line' }, line.name) : null, pov ? el('span', { class: 'qn-chip', style: pov.color ? { borderColor: pov.color, color: pov.color } : {} }, `👁 ${pov.name}`) : null, b.offscreen ? el('span', { class: 'qn-chip' }, 'off-page') : null),
+          sum));
+      }
+    }
+
+    // other cards joined to these by an arrow on the board
+    if (n && cards.length) {
+      const links = cgLinked(n, cards);
+      const lk = el('div', { class: 'cg-sec' }); put(root, lk);
+      lk.append(el('div', { class: 'cg-h' }, el('b', {}, '🔗 Connected cards'), el('small', { class: 'cg-muted' }, links.length ? ` · ${links.length}` : '')));
+      if (!links.length) lk.append(el('div', { class: 'qn-empty' }, 'No cards in other chapters are connected to this chapter’s cards. Draw an arrow between cards on the board to connect them.'));
+      for (const x of links) {
+        const line = (x.nv.plotlines || []).find((y) => y.id === x.b.plotlineId);
+        const go = el('button', { class: 'clickable-icon qn-act', 'aria-label': 'Show on the board', title: 'Show on the board' }); ob.setIcon(go, 'arrow-up-right'); go.addEventListener('click', () => HOST.plot.openBoard(x.nv.id, x.b.id));
+        const sum = el('div', { class: 'cg-text' }); if (String(x.b.summary || '').trim()) this.md(x.b.summary, sum, f.path);
+        lk.append(el('div', { class: 'qn-item cg-card cg-link', style: { '--cg': (line && line.color) || 'var(--interactive-accent)' } },
+          el('div', { class: 'cg-dir' }, x.dir === 'in' ? `⬅ Leads into “${x.via.title || 'Untitled'}”` : `➡ Follows from “${x.via.title || 'Untitled'}”`),
+          el('div', { class: 'cg-card-h' }, el('b', {}, x.b.title || 'Untitled'), el('span', { class: 'qn-grow' }), go),
+          el('div', { class: 'qn-meta' }, el('span', { class: 'qn-chip' }, `📍 ${x.where}`), line ? el('span', { class: 'qn-chip cg-line' }, line.name) : null),
+          x.note ? el('div', { class: 'cg-note' }, x.note) : null, sum));
+      }
+    }
+
+    // Plan
+    const pl = el('div', { class: 'cg-sec' }); put(root, pl);
+    pl.append(el('div', { class: 'cg-h' }, el('b', {}, '🗺️ Plan')));
+    const items = cgPlanItems(p, f.path);
+    if (!planOf(p).on.length) pl.append(el('div', { class: 'qn-empty' }, 'No structures or methods chosen in Draftsmith › Plan yet.'));
+    else if (!items.length) pl.append(el('div', { class: 'qn-empty' }, 'Nothing in the Plan is linked to this chapter. In Plan, pick this chapter in the “— chapter —” list of a beat, section or scene.'));
+    const groups = new Map(); for (const x of items) { if (!groups.has(x.m.id)) groups.set(x.m.id, []); groups.get(x.m.id).push(x); }
+    for (const [id, xs] of groups) {
+      const m = xs[0].m; const open = el('button', { class: 'clickable-icon qn-act', 'aria-label': `Open ${m.name} in Plan`, title: `Open ${m.name} in Plan` }); ob.setIcon(open, 'arrow-up-right'); open.addEventListener('click', () => cgOpenPlan(p, id));
+      pl.append(el('div', { class: 'cg-group' }, el('span', {}, `${m.icon} ${m.name}`), el('span', { class: 'qn-grow' }), open));
+      for (const x of xs) {
+        const body = el('div', { class: 'cg-text' });
+        if (!x.fields.length) body.append(el('span', { class: 'cg-muted' }, 'No notes yet.'));
+        for (const [label, t] of x.fields) { const d = el('div', { class: 'cg-field' }); if (label) d.append(el('small', { class: 'cg-lab' }, label)); const t2 = el('div', {}); this.md(t, t2, f.path); d.append(t2); body.append(d); }
+        pl.append(el('div', { class: 'qn-item cg-plan' }, el('div', { class: 'cg-card-h' }, el('b', {}, x.title), x.sub ? el('span', { class: 'cg-muted' }, ` · ${x.sub}`) : null), body));
+      }
+    }
+    root.scrollTop = keep;
+  }
+}
+async function openChapterGuide() {
+  const ws = app().workspace; let leaf = ws.getLeavesOfType(VIEW_CG)[0];
+  if (!leaf) { leaf = ws.getRightLeaf(false); await leaf.setViewState({ type: VIEW_CG, active: true }); }
+  ws.revealLeaf(leaf); if (leaf.view instanceof ChapterGuideView) leaf.view.render();
+  return leaf.view;
+}
+function refreshChapterGuide(soft = false) {
+  for (const l of app().workspace.getLeavesOfType(VIEW_CG)) if (l.view instanceof ChapterGuideView) {
+    const ce = l.view.containerEl; if (soft && ((typeof ce.isShown === 'function' && !ce.isShown()) || ce.contains(document.activeElement))) continue; l.view.render();
+  }
+}

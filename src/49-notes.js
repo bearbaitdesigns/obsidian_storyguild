@@ -151,12 +151,15 @@ class StoryNotesView extends ItemView {
   }
 }
 async function openStoryNotes(focus = false) {
-  const ws = app().workspace; let leaf = ws.getLeavesOfType(VIEW_QN)[0];
-  if (!leaf) { leaf = ws.getRightLeaf(false); await leaf.setViewState({ type: VIEW_QN, active: true }); }
-  ws.revealLeaf(leaf); const v = leaf.view; if (v instanceof StoryNotesView) { v.render(); if (focus) setTimeout(() => v.focusComposer(), 50); }
+  const sb = await openStorySidebar('notes'); const v = sb && sb.kid ? sb.kid('notes') : null;
+  if (v && focus) setTimeout(() => v.focusComposer(), 50);
   return v;
 }
-function refreshStoryNotes() { for (const l of app().workspace.getLeavesOfType(VIEW_QN)) if (l.view instanceof StoryNotesView && !l.view.contentEl.contains(document.activeElement)) l.view.render(); }
+function refreshStoryNotes() {
+  const vs = [...app().workspace.getLeavesOfType(VIEW_QN).map((l) => l.view), ...sbKids('notes')];
+  for (const v of vs) if (v instanceof StoryNotesView && !v.contentEl.contains(document.activeElement)) v.render();
+  for (const l of app().workspace.getLeavesOfType(VIEW_SB)) if (l.view instanceof StorySidebarView && l.view.bar) l.view.drawBar();
+}
 /** a quick note from the editor's selection (or a blank one), tied to the open note */
 async function quickNoteFromSelection(editor, kind = 'note') {
   const sel = editor && editor.getSelection ? editor.getSelection().trim() : '';

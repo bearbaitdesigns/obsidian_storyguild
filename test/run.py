@@ -743,15 +743,15 @@ async def main():
         # 15u. Story notes sidebar: quick notes and reminders per book
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
           app.commands.executeCommandById('storyguild:open-story-notes'); await W(400);
-          const root = document.querySelector('.qn-root'); const type = async (t) => { const ta = root.querySelector('.qn-input'); ta.value = t; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await W(150); };
+          const root = document.querySelector('.sb-pane-notes'); const type = async (t) => { const ta = root.querySelector('.qn-input'); ta.value = t; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await W(150); };
           await type('Check the moon phases in chapter 4');
           [...root.querySelectorAll('.qn-kind')].find(b => b.textContent.includes('Reminder')).click(); await W(100);
           [...document.querySelectorAll('.qn-quickdate')].find(b => b.textContent === 'Today').click(); await type('Rename the harbour town');
-          const r0 = document.querySelector('.qn-root'); const items = [...r0.querySelectorAll('.qn-item')].map(x => x.className.replace('qn-item ', '') + ' | ' + x.querySelector('.qn-text').textContent);
+          const r0 = document.querySelector('.sb-pane-notes'); const items = [...r0.querySelectorAll('.qn-item')].map(x => x.className.replace('qn-item ', '') + ' | ' + x.querySelector('.qn-text').textContent);
           const badge = (r0.querySelector('.qn-due-badge') || {}).textContent;
           r0.querySelector('.qn-check').click(); await W(150);
-          const r1 = document.querySelector('.qn-root'); const open = r1.querySelectorAll('.qn-item').length;
-          [...r1.querySelectorAll('.qn-filter')].find(b => b.textContent.startsWith('Done')).click(); await W(100); const done = document.querySelectorAll('.qn-root .qn-item.is-done').length;
+          const r1 = document.querySelector('.sb-pane-notes'); const open = r1.querySelectorAll('.qn-item').length;
+          [...r1.querySelectorAll('.qn-filter')].find(b => b.textContent.startsWith('Done')).click(); await W(100); const done = document.querySelectorAll('.sb-pane-notes .qn-item.is-done').length;
           const p = SGP.data.manuscript.projects[0]; const saved = p.quick.map(x => [x.kind, x.text, !!x.due, x.done]);
           return { items, badge, open, done, saved, due: SGP.api ? null : null }; }""")
         print('15u. story notes:', json.dumps(r, ensure_ascii=False))
@@ -899,6 +899,31 @@ async def main():
         assert len(r['chips']) == 1 and r['chips'][0].startswith('👁') and r['stacked'] == 'column' and r['order'][:2] == ['cg-card-h', 'qn-meta'], r
         assert len(r['links']) == 2 and any(l.startswith('➡ Follows from “The guide card” | ' + r['other']) and l.endswith('Payoff later') for l in r['links']) and any(l.startswith('⬅ Leads into “The guide card” | ' + r['other2']) for l in r['links']), r
         assert 'Catalyst' in r['plan'] and '1. Rooftop chase' in r['plan'] and r['hasLetter'] and r['hasGoal'] and not r['hasNotLinked'], r
+        # 15zd. Story sidebar: Chapter guide and Story notes are two tabs of one panel; old single panels are adopted
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms));
+          await app.commands.executeCommandById('storyguild:open-chapter-guide'); await W(300);
+          const sbs = () => app.workspace.getLeavesOfType('storyguild-sidebar'); const vis = () => [...document.querySelectorAll('.sb-pane')].filter(p => !p.classList.contains('is-hidden')).map(p => p.className.replace('sb-pane ', '').split(' ')[0]);
+          const a = { leaves: sbs().length, vis: vis(), tabs: [...document.querySelectorAll('.sb-tab')].map(b => b.textContent + (b.classList.contains('is-on') ? '*' : '')) };
+          await app.commands.executeCommandById('storyguild:open-story-notes'); await W(300); const b = { leaves: sbs().length, vis: vis() };
+          [...document.querySelectorAll('.sb-tab')][0].click(); await W(200); const c = { vis: vis(), saved: SGP.data.manuscript.ui.sideTab };
+          [...document.querySelectorAll('.sb-tab')][2].click(); await W(200); const op = document.querySelector('.sb-pane-outline');
+          const rows = [...op.querySelectorAll('.sbo-row')].map(x => x.querySelector('.sbo-num').textContent + '|' + x.querySelector('.sbo-title').textContent + (x.classList.contains('is-current') ? '*' : ''));
+          const target = [...op.querySelectorAll('.sbo-row')].find(x => !x.classList.contains('is-current') && !x.classList.contains('is-idea')); const tTitle = target.querySelector('.sbo-title').textContent; target.click(); await W(100);
+          app.workspace.trigger('file-open', app.workspace.getActiveFile()); await W(100);
+          const ol = { vis: vis(), rows, opened: app.workspace.getActiveFile().path === target.dataset.path, nowCurrent: [...op.querySelectorAll('.sbo-row.is-current .sbo-title')].map(x => x.textContent), tTitle };
+          // an old Story notes panel from a saved layout becomes the sidebar
+          for (const l of sbs()) l.detach(); const old = app.workspace.getRightLeaf(false); await old.setViewState({ type: 'storyguild-notes' });
+          await SGP.api.sbAdoptOldPanels(); await W(300); const d = { leaves: sbs().length, oldLeft: app.workspace.getLeavesOfType('storyguild-notes').length, vis: vis() };
+          return { a, b, c, d, ol }; }""")
+        print('15zd. story sidebar:', json.dumps(r, ensure_ascii=False))
+        assert r['a']['leaves'] == 1 and r['a']['vis'] == ['sb-pane-guide'] and r['a']['tabs'] == ['🧭 Chapter*', '🗒️ Notes', '📖 Outline'], r
+        assert r['b']['leaves'] == 1 and r['b']['vis'] == ['sb-pane-notes'] and r['c']['vis'] == ['sb-pane-guide'] and r['c']['saved'] == 'guide', r
+        assert r['d'] == {'leaves': 1, 'oldLeft': 0, 'vis': ['sb-pane-notes']}, r
+        assert r['ol']['vis'] == ['sb-pane-outline'] and len(r['ol']['rows']) > 2 and sum(x.endswith('*') for x in r['ol']['rows']) == 1 and r['ol']['opened'] and r['ol']['nowCurrent'] == [r['ol']['tTitle']], r
+        for k in ['outline', 'guide', 'notes']:
+            await ev("""async (k) => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar(k); await W(300); if (k === 'guide') v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; });
+              const shot = v.contentEl.cloneNode(true); shot.id = 'sbshot'; Object.assign(shot.style, { position: 'fixed', top: '0', left: '0', width: '330px', height: 'auto', zIndex: 99999, background: 'var(--background-secondary)', overflow: 'visible' }); shot.querySelectorAll('.sb-pane').forEach(p => { p.style.overflow = 'visible'; }); document.body.append(shot); }""", k)
+            await page.locator('#sbshot').screenshot(path=f'{OUT}/15zd-sidebar-{k}.png'); await ev("() => document.getElementById('sbshot').remove()")
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

@@ -168,14 +168,11 @@ class ChapterGuideView extends ItemView {
     root.scrollTop = keep;
   }
 }
-async function openChapterGuide() {
-  const ws = app().workspace; let leaf = ws.getLeavesOfType(VIEW_CG)[0];
-  if (!leaf) { leaf = ws.getRightLeaf(false); await leaf.setViewState({ type: VIEW_CG, active: true }); }
-  ws.revealLeaf(leaf); if (leaf.view instanceof ChapterGuideView) leaf.view.render();
-  return leaf.view;
-}
+async function openChapterGuide() { const sb = await openStorySidebar('guide'); return sb && sb.kid ? sb.kid('guide') : null; }
 function refreshChapterGuide(soft = false) {
-  for (const l of app().workspace.getLeavesOfType(VIEW_CG)) if (l.view instanceof ChapterGuideView) {
-    const ce = l.view.containerEl; if (soft && ((typeof ce.isShown === 'function' && !ce.isShown()) || ce.contains(document.activeElement))) continue; l.view.render();
+  for (const v of sbKids('outline')) if (!(soft && v.contentEl.classList.contains('is-hidden'))) v.render();
+  const vs = [...app().workspace.getLeavesOfType(VIEW_CG).map((l) => l.view), ...sbKids('guide')];
+  for (const v of vs) if (v instanceof ChapterGuideView) {
+    const ce = v.containerEl; if (soft && ((typeof ce.isShown === 'function' && !ce.isShown()) || ce.classList.contains('is-hidden') || ce.contains(document.activeElement))) continue; v.render();
   }
 }

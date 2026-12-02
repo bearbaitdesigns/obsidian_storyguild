@@ -64,6 +64,7 @@ wk = patch(wk, 'wk:char-aliases', `text: [{ key: 'alias', label: 'Alias' }, { ke
 wk = patch(wk, 'wk:card-aliases', `arr(cfm.alias)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.alias)[0])) : null`, `arr(cfm.alias || cfm.aliases)[0] ? h('div', { class: 'cs-card-sub' }, String(arr(cfm.alias || cfm.aliases)[0])) : null`);
 wk = patch(wk, 'wk:convert-aliases', `const SYN = { alias: ['aka', 'alias', 'aliases', 'nickname', 'title', 'also called'],`, `const SYN = { alias: ['aka', 'alias', 'aliases', 'nickname', 'title', 'also called'], aliases: ['aka', 'alias', 'nickname', 'also called'],`);
 // One property for alternate names everywhere: Obsidian's "aliases". Saved sheet layouts that still say "alias" are rewritten on load.
+wk = patch(wk, 'wk:pw-words', `wordsField: 'words, wordcount, word-count, word_count' };`, `wordsField: 'words' };`);
 wk = patch(wk, 'wk:types-aliases', `  s.types = types;
   return s;`, `  for (const t of Object.values(types)) if (t && Array.isArray(t.text)) { const seen = new Set(); t.text = t.text.map((x) => (x && x.key === 'alias' ? Object.assign({}, x, { key: 'aliases' }) : x)).filter((x) => !x || !seen.has(x.key) && seen.add(x.key)); }
   s.types = types;
@@ -382,6 +383,12 @@ pw = patch(pw, 'pw:pov-list-from-sheet', `    c.createEl('button', { text: '＋ 
       this.hard();
     };
     if (typeof HOST !== 'undefined' && HOST.pickPovName) c.createEl('button', { text: '📖 From a character or alias…', cls: 'pw-small-btn' }).onclick = () => HOST.pickPovName((name) => { HOST.addPwPovByName(n, name); this.hard(); });`);
+// one word-count property for the whole plugin: "words"
+pw = patch(pw, 'pw:words-default', `  wordsField: 'words, wordcount, word-count, word_count',`, `  wordsField: 'words',`);
+pw = patch(pw, 'pw:words-only', `      settings: Object.assign({}, DEFAULT_SETTINGS, d.settings),`, `      settings: Object.assign({}, DEFAULT_SETTINGS, d.settings, { wordsField: 'words' }),`);
+pw = patch(pw, 'pw:words-setting', `    new Setting(c).setName('Word count property').setDesc('The property that holds the word count. List several, separated by commas; the first one found is used.')
+      .addText(t => t.setPlaceholder('words').setValue(s.wordsField).onChange(v => { s.wordsField = v.trim(); this.plugin.commit(); }));`, `    new Setting(c).setName('Word count property').setDesc('Storyguild keeps every word count in the “words” property, so Draftsmith, Plot Weaver and Worldkeeper always agree.')
+      .addText(t => { t.setValue('words'); t.inputEl.disabled = true; });`);
 pw = patch(pw, 'pw:modes', `    if (this.ui.mode === 'outline') this.renderOutline(main, n);
     else this.renderBoard(main, n);
     if (this.ui.shelfCollapsed) this.renderShelfRail(body.createDiv('pw-shelf-rail'), n);

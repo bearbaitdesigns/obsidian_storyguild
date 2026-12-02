@@ -26,7 +26,7 @@ function ensureProject() {
 function plotSettings() { return (HOST.plot && HOST.plot.data && HOST.plot.data.settings) || (SG.data.plot && SG.data.plot.settings) || {}; }
 const fieldList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 function statusKey() { return fieldList(plotSettings().statusField || 'status')[0] || 'status'; }
-function wordsKey() { return fieldList(plotSettings().wordsField || 'words')[0] || 'words'; }
+function wordsKey() { return 'words'; } // the one word-count property, everywhere
 function statusDefs() {
   const s = plotSettings().statuses;
   return Array.isArray(s) && s.length ? s : [

@@ -853,6 +853,14 @@ async def main():
           const n = await SGP.api.repairConlangPlaceholders(); await W(300); const fm = app.metadataCache.getFileCache(f).frontmatter; return { n, words: fm.lexicon.map(e => e.word), affix: fm.affixes[0].affix }; }""")
         print('15za. repair ◌:', json.dumps(r, ensure_ascii=False))
         assert r['n'] == 2 and r['words'] == ['abloë', 'aëa', 'tala'] and r['affix'] == '-ë', r
+        # 15zb. one word-count property: old WordCount numbers move into "words", then the old property can go
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const f = await app.vault.create('Notes/Legacy count.md', '---\\nWordCount: 1,234\\n---\\nSome text\\n'); const g = await app.vault.create('Notes/Both counts.md', '---\\nwords: 50\\nword_count: 9\\n---\\nx\\n'); await W(300);
+          const pwBefore = SGP.api && (window.HOSTX || null); const a1 = await SGP.api.migrateWordsProperty(); await W(300); const fm1 = { ...app.metadataCache.getFileCache(f).frontmatter }; const fm1g = { ...app.metadataCache.getFileCache(g).frontmatter };
+          const a2 = await SGP.api.migrateWordsProperty(true); await W(300); const fm2 = { ...app.metadataCache.getFileCache(f).frontmatter }; const fm2g = { ...app.metadataCache.getFileCache(g).frontmatter };
+          return { a1, fm1, fm1g, a2, fm2, fm2g }; }""")
+        print('15zb. words property:', json.dumps(r))
+        assert r['a1']['copied'] == 1 and r['fm1']['words'] == 1234 and r['fm1']['WordCount'] == '1,234' and r['fm1g']['words'] == 50, r
+        assert r['a2']['removed'] == 2 and 'WordCount' not in r['fm2'] and r['fm2']['words'] == 1234 and r['fm2g'] == {'words': 50}, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

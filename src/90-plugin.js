@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
+    this.api = { migrateWordsProperty, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     this.registerView(VIEW_QN, (leaf) => new StoryNotesView(leaf));
@@ -30,6 +30,7 @@ class StoryguildPlugin extends Plugin {
     cmd('test-say-it', 'Test the Say it voice (Wordwright)', () => testSayVoice());
     cmd('open-story-notes', 'Open story notes (quick notes and reminders)', () => openStoryNotes());
     cmd('add-story-note', 'Add a quick story note', () => openStoryNotes(true));
+    cmd('remove-old-word-properties', 'Remove old word-count properties (WordCount and similar) — counts stay in “words”', () => migrateWordsProperty(true));
     this.addCommand({ id: 'story-note-from-selection', name: 'Add a story note about this note (uses the selected text)', editorCallback: (ed) => quickNoteFromSelection(ed, 'note') });
     this.addCommand({ id: 'story-reminder-from-selection', name: 'Add a story reminder about this note (uses the selected text)', editorCallback: (ed) => quickNoteFromSelection(ed, 'reminder') });
     cmd('new-chapter', 'Draftsmith: new chapter', () => newChapterModal(ensureProject()));
@@ -79,7 +80,7 @@ class StoryguildPlugin extends Plugin {
     await this.loadSections();
     setTimeout(() => { try { const n = qnDueCount(); const t = isoDay(new Date()); if (n && DS().ui.qnNotified !== t) { DS().ui.qnNotified = t; this.saveSoon(); const nt = new Notice('', 9000); nt.noticeEl.append(`⏰ ${n} story reminder${n === 1 ? '' : 's'} due. `, el('a', { href: '#', onclick: (e) => { e.preventDefault(); openStoryNotes(); nt.hide(); } }, 'Open story notes')); } } catch (e) { console.error(e); } }, 3500);
     // carry POVs over on every start: Plot Weaver and chapter POVs onto character sheets (aliases too), card POVs onto chapters without one
-    if (HOST.world || HOST.plot) setTimeout(async () => { try { await migrateCharacterAliases(); if (HOST.world) { await migratePantheonGods(); await repairConlangPlaceholders(); } await new Promise((r) => setTimeout(r, 400)); await syncPovCharacters({ quiet: true }); if (HOST.world) await cleanupPovTags(); if (HOST.world) await relBackfill(); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
+    if (HOST.world || HOST.plot) setTimeout(async () => { try { await migrateCharacterAliases(); await migrateWordsProperty(); if (HOST.world) { await migratePantheonGods(); await repairConlangPlaceholders(); } await new Promise((r) => setTimeout(r, 400)); await syncPovCharacters({ quiet: true }); if (HOST.world) await cleanupPovTags(); if (HOST.world) await relBackfill(); } catch (e) { console.error('Storyguild POV sync', e); } }, 2500);
     if (this.data.migration.state === 'new' && anyOld) new MigrationModal(found, false).open();
     else this.pausedNotice();
   }

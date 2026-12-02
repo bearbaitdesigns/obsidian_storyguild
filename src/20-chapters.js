@@ -24,7 +24,7 @@ const chapterLabel = (c) => (c.kind === 'chapter' ? String(c.num) : KIND_LABEL[c
 
 function listChapters(p) {
   if (!p) return [];
-  const folder = chaptersFolder(p) + '/'; const K = DSS().keys; const sk = statusKey(); const wkKeys = fieldList(plotSettings().wordsField || 'words');
+  const folder = chaptersFolder(p) + '/'; const K = DSS().keys; const sk = statusKey(); const wkKeys = ['words'];
   const novel = linkedNovel(p); const pwIndex = new Map(((novel && novel.chapters) || []).map((c, i) => [c.id, i])); const pwSec = new Map(((novel && novel.chapters) || []).map((c) => [c.id, c]));
   const out = app().vault.getMarkdownFiles().filter((f) => f.path.startsWith(folder)).map((f) => {
     const fm = fmOf(f);
@@ -286,4 +286,26 @@ class ImportChaptersModal extends Modal {
       notice(`Imported ${r.count} chapter${r.count === 1 ? '' : 's'}${r.moved ? ` (moved ${r.moved})` : ''}${r.linked ? ` · linked ${r.linked} to Plot Weaver` : ''}${r.made ? ` · ${r.made} new Plot Weaver chapters` : ''}.`, 8000);
     } }, `Import ${chosen.length} chapter${chosen.length === 1 ? '' : 's'}`)));
   }
+}
+
+/* ---------- one word-count property: "words" ----------
+   Older notes may carry WordCount, wordcount, word-count or word_count. Their numbers are copied into
+   "words" (chapters get a fresh count), so the old properties can be deleted without losing anything. */
+const OLD_WORD_KEYS = ['wordcount', 'word-count', 'word_count', 'word count'];
+const oldWordKeys = (fm) => Object.keys(fm).filter((k) => OLD_WORD_KEYS.includes(k.toLowerCase()));
+const asCount = (v) => { if (Array.isArray(v)) v = v[0]; const n = +String(v ?? '').replace(/[,\s_]/g, ''); return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
+async function migrateWordsProperty(removeOld = false) {
+  for (const st of [HOST.plot && HOST.plot.data && HOST.plot.data.settings, SG.data.plot && SG.data.plot.settings]) if (st && st.wordsField !== 'words') { st.wordsField = 'words'; SG.saveSoon(); }
+  let copied = 0, removed = 0;
+  for (const f of app().vault.getMarkdownFiles()) {
+    const fm = fmOf(f); const old = oldWordKeys(fm); if (!old.length) continue;
+    const have = asCount(fm.words);
+    let n = have;
+    if (n == null) n = isChapterFile(f) ? countWords(await app().vault.cachedRead(f)) : old.map((k) => asCount(fm[k])).find((x) => x != null) ?? null;
+    if (have == null && n == null && !removeOld) continue;
+    await setFm(f, (x) => { if (have == null && n != null) { x.words = n; copied++; } if (removeOld) for (const k of old) { delete x[k]; removed++; } });
+  }
+  if (copied) notice(`Storyguild copied ${copied} word count${copied === 1 ? '' : 's'} into the “words” property.`, 8000);
+  if (removeOld) notice(removed ? `Removed ${removed} old word-count propert${removed === 1 ? 'y' : 'ies'} (WordCount and similar). Every note keeps its count in “words”.` : 'No old word-count properties found. Everything uses “words”.', 8000);
+  return { copied, removed };
 }

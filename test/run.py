@@ -924,6 +924,14 @@ async def main():
             await ev("""async (k) => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar(k); await W(300); if (k === 'guide') v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; });
               const shot = v.contentEl.cloneNode(true); shot.id = 'sbshot'; Object.assign(shot.style, { position: 'fixed', top: '0', left: '0', width: '330px', height: 'auto', zIndex: 99999, background: 'var(--background-secondary)', overflow: 'visible' }); shot.querySelectorAll('.sb-pane').forEach(p => { p.style.overflow = 'visible'; }); document.body.append(shot); }""", k)
             await page.locator('#sbshot').screenshot(path=f'{OUT}/15zd-sidebar-{k}.png'); await ev("() => document.getElementById('sbshot').remove()")
+        # 15zd2. the sidebar scrolls as a whole: the last section clears the status bar, tabs stay pinned, a refresh keeps the place
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar('guide'); await W(300);
+          const root = v.contentEl; root.style.height = '260px'; v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; }); await W(50);
+          root.scrollTop = 99999; await W(50); const rb = root.getBoundingClientRect(); const pane = v.kid('guide').contentEl; const last = pane.lastElementChild.getBoundingClientRect(); const tabs = root.querySelector('.sb-tabs').getBoundingClientRect();
+          const out = { scrolls: root.scrollHeight > root.clientHeight, gap: Math.round(rb.bottom - last.bottom), tabsPinned: Math.round(tabs.top - rb.top), paneScrolls: getComputedStyle(pane).overflowY };
+          root.scrollTop = 120; const before = root.scrollTop; v.kid('guide').render(); out.kept = root.scrollTop === before; root.style.height = ''; return out; }""")
+        print('15zd2. sidebar scroll:', json.dumps(r))
+        assert r['scrolls'] and r['gap'] >= 60 and r['tabsPinned'] == 0 and r['paneScrolls'] == 'visible' and r['kept'], r
         # 15ze. TrackBear runs as a Storyguild section; new chapter notes get the trackbear property (its default project)
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear section' };
           const views = Object.keys(app.viewRegistry).filter(k => k.startsWith('trackbear')); const cmds = Object.keys(app.commands.commands || {}).filter(k => k.startsWith('trackbear-stats:')).length;

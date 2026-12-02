@@ -28,10 +28,12 @@ class StorySidebarView extends ItemView {
   }
   async onClose() { for (const k of Object.values(this.kids || {})) { try { await k.onClose(); } catch (e) { console.error(e); } } this.contentEl.empty(); }
   show(k) {
+    this.scrolls = this.scrolls || {}; const was = this.tab; if (this.panes[was]) this.scrolls[was] = this.contentEl.scrollTop; // each tab keeps its own place
     DS().ui.sideTab = k; SG.saveSoon();
     for (const [key] of SB_TABS) this.panes[key].toggleClass('is-hidden', key !== k);
     this.drawBar();
     this.kids[k].render();
+    this.contentEl.scrollTop = this.scrolls[k] || 0;
   }
   drawBar() {
     const due = qnDueCount();
@@ -48,7 +50,7 @@ class SbOutline extends ob.Component {
   async onClose() {}
   book() { const f = app().workspace.getActiveFile(); return (f && cgProjectOf(f)) || activeProject(); }
   render() {
-    const root = this.contentEl; const keep = root.scrollTop; root.empty(); root.addClass('qn-root', 'sbo-root');
+    const root = this.contentEl; const sc = root.closest('.sb-root') || root; const keep = sc.scrollTop; root.empty(); root.addClass('qn-root', 'sbo-root');
     const p = this.book();
     put(root, el('div', { class: 'qn-head' }, el('div', { class: 'qn-title' }, el('span', {}, '📖 Outline'), el('small', {}, p ? p.title || 'My Novel' : 'No book yet'))));
     if (!p) { put(root, el('div', { class: 'qn-empty' }, 'Make a book in Draftsmith to see its outline.')); return; }
@@ -64,7 +66,7 @@ class SbOutline extends ob.Component {
       row.addEventListener('click', (e) => { e.preventDefault(); app().workspace.getLeaf(e.ctrlKey || e.metaKey).openFile(c.file); });
       list.append(row);
     }
-    put(root, list); this.mark(); root.scrollTop = keep;
+    put(root, list); this.mark(); sc.scrollTop = keep;
   }
   /** highlight the chapter that is open */
   mark() {

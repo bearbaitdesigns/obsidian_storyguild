@@ -926,12 +926,34 @@ async def main():
             await page.locator('#sbshot').screenshot(path=f'{OUT}/15zd-sidebar-{k}.png'); await ev("() => document.getElementById('sbshot').remove()")
         # 15zd2. the sidebar scrolls as a whole: the last section clears the status bar, tabs stay pinned, a refresh keeps the place
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar('guide'); await W(300);
-          const root = v.contentEl; root.style.height = '260px'; v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; }); await W(50);
+          const leafEl = v.containerEl; const slot = document.createElement('div'); slot.style.cssText = 'height: 260px; display: flex; flex-direction: column;'; leafEl.parentElement.insertBefore(slot, leafEl); slot.append(leafEl);
+          const root = v.contentEl; v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; }); await W(50);
           root.scrollTop = 99999; await W(50); const rb = root.getBoundingClientRect(); const pane = v.kid('guide').contentEl; const last = pane.lastElementChild.getBoundingClientRect(); const tabs = root.querySelector('.sb-tabs').getBoundingClientRect();
           const out = { scrolls: root.scrollHeight > root.clientHeight, gap: Math.round(rb.bottom - last.bottom), tabsPinned: Math.round(tabs.top - rb.top), paneScrolls: getComputedStyle(pane).overflowY };
-          root.scrollTop = 120; const before = root.scrollTop; v.kid('guide').render(); out.kept = root.scrollTop === before; root.style.height = ''; return out; }""")
+          root.scrollTop = 120; const before = root.scrollTop; v.kid('guide').render(); out.kept = root.scrollTop === before; slot.parentElement.insertBefore(leafEl, slot); slot.remove(); return out; }""")
         print('15zd2. sidebar scroll:', json.dumps(r))
         assert r['scrolls'] and r['gap'] >= 60 and r['tabsPinned'] == 0 and r['paneScrolls'] == 'visible' and r['kept'], r
+        # 15zd3. a theme that lets .view-content grow with its content can't cut the sidebar off: it still fills its slot and scrolls
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar('notes'); await W(300);
+          const leafEl = v.containerEl; const slot = document.createElement('div'); slot.style.cssText = 'height: 420px; display: flex; flex-direction: column;'; leafEl.parentElement.insertBefore(slot, leafEl); slot.append(leafEl);
+          const theme = document.createElement('style'); theme.textContent = '.view-content { height: auto !important; } .workspace-leaf-content { height: auto; overflow: hidden; }'; document.head.append(theme);
+          const SP = SGP.data.manuscript.projects.find(x => x.id === SGP.data.manuscript.activeId) || SGP.data.manuscript.projects[0]; const saved = SP.quick; SP.quick = Array.from({ length: 30 }, (_, i) => ({ id: 'q' + i, text: 'Note number ' + i, kind: 'note', done: false, pinned: false, at: new Date().toISOString() }));
+          v.show('notes'); await W(200); const root = v.contentEl; const h = Math.round(root.getBoundingClientRect().height);
+          root.scrollTop = 1e6; await W(50); const items = root.querySelectorAll('.sb-pane-notes .qn-item'); const last = items[items.length - 1].getBoundingClientRect(); const rb = root.getBoundingClientRect();
+          const out = { h, scrolls: root.scrollHeight > root.clientHeight, lastVisible: last.bottom <= rb.bottom && last.top >= rb.top, gap: Math.round(rb.bottom - last.bottom) };
+          SP.quick = saved; theme.remove(); slot.parentElement.insertBefore(leafEl, slot); slot.remove(); v.show('notes'); return out; }""")
+        print('15zd3. themed sidebar:', json.dumps(r))
+        assert 400 <= r['h'] <= 420 and r['scrolls'] and r['lastVisible'] and r['gap'] >= 60, r
+        # 15zd4. the tab views never share the sidebar's slot: even if a view's box lands beside the sidebar (as Obsidian may do), it is removed
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); for (const l of app.workspace.getLeavesOfType('storyguild-sidebar')) l.detach();
+          const leaf = app.workspace.getRightLeaf(false); const slot = document.createElement('div'); slot.className = 'workspace-leaf'; document.getElementById('workspace').append(slot); leaf.containerEl = slot;
+          const stray = document.createElement('div'); stray.className = 'workspace-leaf-content'; slot.append(stray); // what a nested view could leave behind
+          const realSet = leaf.setViewState.bind(leaf); await realSet({ type: 'storyguild-sidebar' }); slot.append(leaf.view.containerEl);
+          const v = leaf.view; await v.onClose(); v.contentEl.empty(); await v.onOpen(); await W(200);
+          const boxes = [...slot.children].filter(x => x.classList.contains('workspace-leaf-content')).length; const kidsOwnLeaf = Object.values(v.kids).filter(k => k.leaf === leaf).length;
+          slot.remove(); leaf.detach(); await SGP.api.openStorySidebar('guide'); return { boxes, kidsOwnLeaf }; }""")
+        print('15zd4. one box per sidebar:', json.dumps(r))
+        assert r == {'boxes': 1, 'kidsOwnLeaf': 0}, r
         # 15ze. TrackBear runs as a Storyguild section; new chapter notes get the trackbear property (its default project)
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear section' };
           const views = Object.keys(app.viewRegistry).filter(k => k.startsWith('trackbear')); const cmds = Object.keys(app.commands.commands || {}).filter(k => k.startsWith('trackbear-stats:')).length;

@@ -21,9 +21,15 @@ class StorySidebarView extends ItemView {
     this.kids = {};
     for (const [k] of SB_TABS) {
       const pane = el('div', { class: `sb-pane sb-pane-${k}` }); root.append(pane); this.panes[k] = pane;
-      const kid = new kids[k](this.leaf); kid.contentEl = pane; kid.containerEl = pane; this.kids[k] = kid;
+      // the tab's view gets a stand-in leaf, so it never adds its own (empty) box to this sidebar's slot,
+      // which would share the slot's height with the sidebar and cut it short
+      const kid = new kids[k](sbStandInLeaf());
+      if (kid.containerEl && kid.containerEl !== pane) kid.containerEl.remove();
+      kid.contentEl = pane; kid.containerEl = pane; this.kids[k] = kid;
       this.addChild(kid); await kid.onOpen();
     }
+    // and if anything else still landed in our slot beside us, take it out
+    const slot = this.containerEl.parentElement; if (slot) for (const x of [...slot.children]) if (x !== this.containerEl && x.classList.contains('workspace-leaf-content') && !x.dataset.type) x.remove();
     this.show(this.tab);
   }
   async onClose() { for (const k of Object.values(this.kids || {})) { try { await k.onClose(); } catch (e) { console.error(e); } } this.contentEl.empty(); }
@@ -75,6 +81,9 @@ class SbOutline extends ob.Component {
     for (const r of this.contentEl.querySelectorAll('.sbo-row')) r.toggleClass('is-current', r.dataset.path === path);
   }
 }
+
+/** a leaf-shaped object for the views inside the tabs: they never open in a real leaf */
+function sbStandInLeaf() { const c = document.createElement('div'); return { app: app(), containerEl: c, view: null, on: () => ({}), off() {}, offref() {}, trigger() {}, getViewState: () => ({}), updateHeader() {}, setPinned() {}, getRoot: () => app().workspace.rightSplit, getContainer: () => app().workspace.rightSplit }; }
 
 /** the open sidebar (or a new one), switched to a tab */
 async function openStorySidebar(tab) {

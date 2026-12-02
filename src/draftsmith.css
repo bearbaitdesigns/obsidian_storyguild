@@ -848,3 +848,15 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .qn-item.cg-card, .qn-item.cg-plan { flex-direction: column; align-items: stretch; gap: 4px; }
 .cg-card .qn-meta { margin: 0; }
 .cg-card-h b { flex: 1; min-width: 0; }
+.qn-item.cg-link, .qn-item.cg-nearch { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.cg-link .cg-dir { width: auto; }
+.cg-near { margin-top: 6px; }
+.cg-fold { display: block; }
+.cg-fold > summary { cursor: pointer; list-style: none; user-select: none; }
+.cg-fold > summary::-webkit-details-marker { display: none; }
+.cg-fold > summary::before { content: '▸'; color: var(--text-muted); margin-right: 4px; display: inline-block; transition: transform .15s; }
+.cg-fold[open] > summary::before { transform: rotate(90deg); }
+.cg-fold[open] > summary { margin-bottom: 8px; }
+.cg-fold > * + *:not(summary) { margin-top: 8px; }
+.cg-chlink { color: var(--text-normal); text-decoration: none; }
+.cg-chlink:hover { color: var(--text-accent); text-decoration: underline; }

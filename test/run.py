@@ -881,13 +881,21 @@ async def main():
           const root = document.querySelector('.cg-root'); const txt = root ? root.textContent : '';
           const cards = [...root.querySelectorAll('.cg-card b')].map(x => x.textContent); const plan = [...root.querySelectorAll('.cg-plan .cg-card-h b')].map(x => x.textContent);
           const g = [...root.querySelectorAll('.cg-card')].find(x => x.textContent.includes('The guide card')); const chips = [...g.querySelectorAll('.qn-chip')].map(x => x.textContent); const stacked = getComputedStyle(g).flexDirection; const order = [...g.children].map(x => x.className);
+          const lstack = [...root.querySelectorAll('.cg-link')].map(x => getComputedStyle(x).flexDirection + ':' + [...x.children].map(y => y.className).slice(0, 3).join(','));
+          const folds = [...root.querySelectorAll('details.cg-fold')].map(d => d.querySelector('summary').textContent.split(' ·')[0] + ':' + (d.open ? 'open' : 'closed'));
+          const det = root.querySelector('details.cg-near'); const nearClosed = det && !det.open; det.open = true; await W(50);
+          const near = [...det.querySelectorAll('.cg-nearch')].map(x => x.querySelector('.cg-dir').textContent + ' | ' + ((x.querySelector('.cg-chlink') || {}).textContent || x.textContent.slice(0, 40)) + ' | ' + x.querySelectorAll('.cg-field').length);
+          const shot = root.cloneNode(true); shot.id = 'cgshot'; Object.assign(shot.style, { position: 'fixed', top: '0', left: '0', width: '320px', zIndex: 99999, background: 'var(--background-secondary)', maxHeight: 'none', overflow: 'visible' }); shot.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; }); document.body.append(shot);
           n.povs = n.povs.filter(x => x.id !== 'cgpov');
           const strong = txt.includes('hides'); const links = [...root.querySelectorAll('.cg-link')].map(x => x.querySelector('.cg-dir').textContent + ' | ' + x.querySelector('.cg-card-h b').textContent + ' | ' + (x.querySelector('.cg-note') || {}).textContent);
           other2.influences = other2.influences.filter(i => i.to !== 'cgtest1');
           n.beats = n.beats.filter(b => !String(b.id).startsWith('cgtest')); SGP.sections.plot.commit(); p.plan.on = []; 
-          return { cards, plan, strong, hasLetter: txt.includes('The letter arrives.'), hasNotLinked: txt.includes('Not linked'), hasGoal: txt.includes('Escape'), parked: txt.includes('Parked card'), links, chips, stacked, order, other: other.title, other2: other2.title }; }""")
+          return { cards, plan, strong, hasLetter: txt.includes('The letter arrives.'), hasNotLinked: txt.includes('Not linked'), hasGoal: txt.includes('Escape'), parked: txt.includes('Parked card'), links, chips, stacked, order, lstack, nearClosed, near, folds, other: other.title, other2: other2.title }; }""")
+        await page.locator('#cgshot').screenshot(path=f'{OUT}/15zc-chapter-guide.png'); await ev("() => document.getElementById('cgshot').remove()")
         print('15zc. chapter guide:', json.dumps(r))
         assert r.get('cards') and 'The guide card' in r['cards'] and r['strong'] and not r['parked'], r
+        assert all(x.startswith('column:cg-dir,cg-card-h,qn-meta') for x in r['lstack']) and r['nearClosed'] and len(r['near']) == 2 and r['near'][0].startswith('◀ Previous') and r['near'][1].startswith('Next ▶'), r
+        assert r['folds'] == ['🧶 Plot Weaver:open', '🔗 Connected cards:closed', '🗺️ Plan:closed', '↕ Previous and next chapter:closed'], r
         assert len(r['chips']) == 1 and r['chips'][0].startswith('👁') and r['stacked'] == 'column' and r['order'][:2] == ['cg-card-h', 'qn-meta'], r
         assert len(r['links']) == 2 and any(l.startswith('➡ Follows from “The guide card” | ' + r['other']) and l.endswith('Payoff later') for l in r['links']) and any(l.startswith('⬅ Leads into “The guide card” | ' + r['other2']) for l in r['links']), r
         assert 'Catalyst' in r['plan'] and '1. Rooftop chase' in r['plan'] and r['hasLetter'] and r['hasGoal'] and not r['hasNotLinked'], r

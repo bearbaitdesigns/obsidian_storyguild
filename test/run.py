@@ -941,6 +941,28 @@ async def main():
           return { views, cmds, v0: v0 === '' || v0 === null ? 'empty' : v0, v1, v2, version: tb.manifest.version, stored: 'baselines' in (SGP.data.trackbear || tb.settings) }; }""")
         print('15ze. trackbear:', json.dumps(r))
         assert r.get('views') == ['trackbear-stats-view'] and r['cmds'] >= 5 and r['v0'] == 'empty' and r['v1'] == 'The Salt Orchard' and r['v2'] == {'key': 'trackbear', 'value': '7'}, r
+        # 15zf. Worldkeeper pictures: one folder per note, shared ones in Shared, unused set aside, uploads named after the note, renames follow
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const V = app.vault; const px = new Uint8Array([137, 80, 78, 71]).buffer;
+          const a = await V.create('Story/Characters/Pic Alayne.md', '---\\ntype: character\\n---\\n'); const b = await V.create('Story/Characters/Pic Brienne.md', '---\\ntype: character\\n---\\n');
+          const i1 = await V.createBinary('Inbox/IMG_1.png', px); const i2 = await V.createBinary('Inbox/IMG_2.jpg', px); const i3 = await V.createBinary('Inbox/both.png', px);
+          await V.createBinary('World/Pictures/Characters/Old/stray.png', px);
+          await app.fileManager.processFrontMatter(a, (fm) => { fm.image = '[[IMG_1.png]]'; fm.gallery = ['[[IMG_2.jpg]]', '[[both.png]]']; });
+          await app.fileManager.processFrontMatter(b, (fm) => { fm.banner = '[[both.png]]'; }); await W(300);
+          const plan = SGP.api.picPlan().map(m => m.file.name + ' -> ' + m.folder).sort(); const unused = SGP.api.picUnused().map(f => f.path);
+          await SGP.api.picApply(SGP.api.picPlan(), { quiet: true }); await W(300);
+          const where = [i1, i2, i3].map(f => f.path); const fmA = app.metadataCache.getFileCache(a).frontmatter;
+          const S = WorldkeeperModule.storyguild.S; const resolves = [fmA.image, ...fmA.gallery].map(v => (S.imageFile(v, a.path) || {}).path);
+          const up = await SGP.api.picUploadPath(a, 'photo.JPG'); await V.createBinary(up, px); const up2 = await SGP.api.picUploadPath(a, 'x.png');
+          await app.fileManager.renameFile(a, 'Story/Characters/Pic Alayne Stark.md'); await W(100); const moved = await SGP.api.picKeepNote(a); await W(200);
+          const after = [i1, i2].map(f => f.path); const again = SGP.api.picPlan().length;
+          for (const f of [a, b, i1, i2, i3]) await V.delete(f);
+          return { plan, unused, where, resolves, up, up2, moved, after, again }; }""")
+        print('15zf. pictures:', json.dumps(r))
+        P = 'World/Pictures/Characters/'
+        assert r['plan'] == ['IMG_1.png -> ' + P + 'Pic Alayne', 'IMG_2.jpg -> ' + P + 'Pic Alayne', 'both.png -> World/Pictures/Shared'], r
+        assert r['unused'] == [P + 'Old/stray.png'] and r['where'] == [P + 'Pic Alayne/IMG_1.png', P + 'Pic Alayne/IMG_2.jpg', 'World/Pictures/Shared/both.png'] and r['resolves'] == r['where'], r
+        assert r['up'] == P + 'Pic Alayne/Pic Alayne.jpg' and r['up2'] == P + 'Pic Alayne/Pic Alayne.png', r
+        assert r['moved'] == 2 and r['after'] == [P + 'Pic Alayne Stark/IMG_1.png', P + 'Pic Alayne Stark/IMG_2.jpg'] and r['again'] == 0, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

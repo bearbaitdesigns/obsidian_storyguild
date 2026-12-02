@@ -28,6 +28,15 @@ class StoryguildSettingTab extends PluginSettingTab {
     key('pov', 'POV property', 'Optional. Shown on the Manuscript tab.');
     key('pwChapter', 'Plot Weaver chapter property', 'Links a chapter note to a chapter on the Plot Weaver board.');
     key('project', 'Project property', 'Added to new chapter notes, linking them to the book.');
+    c.createEl('h3', { text: 'Worldkeeper pictures' });
+    c.createEl('p', { cls: 'setting-item-description', text: 'Profile pictures, banners and gallery images of Worldkeeper notes, kept in one folder per note: Pictures/Characters/Alayne/… Pictures used by more than one note go into Pictures/Shared.' });
+    const pic = picSet();
+    new Setting(c).setName('Keep pictures organized').setDesc('New uploads are saved in the note’s folder and named after it; a picture picked from elsewhere is moved there; renaming a note or changing its type moves its pictures too.')
+      .addToggle((t) => t.setValue(!!pic.auto).onChange((v) => { pic.auto = v; save(); }));
+    new Setting(c).setName('Pictures folder').setDesc('{root} is Worldkeeper’s world folder.')
+      .addText((t) => t.setPlaceholder(PIC_DEF.folder).setValue(pic.folder).onChange((v) => { pic.folder = v.trim() || PIC_DEF.folder; save(); }));
+    new Setting(c).setName('Organize the pictures you already have').setDesc('Shows what will move before anything changes. Links follow the move; file names stay as they are.')
+      .addButton((b) => b.setButtonText('Organize…').onClick(() => openPictureOrganizer()));
     c.createEl('h3', { text: 'Layout' });
     new Setting(c).setName('Phone layout').setDesc('A layout made for phones in all three sections: cards instead of wide tables, one Plot Weaver chapter at a time, bigger buttons. “Automatic” uses it on phones only; “Always” is handy in a narrow pane on a tablet or computer.')
       .addDropdown((d) => d.addOptions({ auto: 'Automatic', on: 'Always', off: 'Never' }).setValue(s.phoneLayout || 'auto').onChange((v) => { s.phoneLayout = v; save(); applyPhoneClass(); if (isPhone()) tapToHideTips(); else untapToHideTips(); decorateCollapsibles(document); SG.refreshDraftsmith(); for (const l of SG.app.workspace.getLeavesOfType('plot-weaver-board')) l.view.render && l.view.render(); }));

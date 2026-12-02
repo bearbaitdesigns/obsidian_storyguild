@@ -87,6 +87,15 @@ async function writeText(path, text) {
 const setFm = (f, fn) => app().fileManager.processFrontMatter(f, fn);
 
 /* ---------- chapters ---------- */
+/** the TrackBear property new chapter notes get: TrackBear's own property, set to its default project
+    (left empty when there is none yet, so TrackBear can fill it in once a default project is chosen) */
+function trackbearProperty() {
+  const tb = HOST.trackbear;
+  if (!tb) return SG.oldEnabled('trackbear') ? { key: 'trackbear', value: '' } : null;
+  const key = (tb.settings && tb.settings.projectProperty) || 'trackbear'; let value = '';
+  try { const def = tb.links && tb.links.defaultProject(); if (def) { const same = ((tb.data && tb.data.projects) || []).filter((x) => String(x.title).toLowerCase() === String(def.title).toLowerCase()); value = same.length > 1 ? String(def.id) : def.title; } } catch (e) { console.error(e); }
+  return { key, value };
+}
 async function createChapter(p, title, extra = {}) {
   const K = DSS().keys; const folder = chaptersFolder(p); await ensureFolder(folder);
   const path = await uniquePath(`${folder}/${safeName(title)}.md`);
@@ -101,6 +110,7 @@ async function createChapter(p, title, extra = {}) {
     put(K.project, `[[${p.title}]]`); put(K.chapter, extra.order || next); put(K.draft, 1); put(statusKey(), statusDefs()[0].name); put(wordsKey(), 0);
     if (K.pov) put(K.pov, extra.pov || ''); if (extra.pwChapter) put(K.pwChapter, extra.pwChapter);
     if (K.kind) put(K.kind, extra.kind || guessKind(title));
+    const tb = trackbearProperty(); if (tb) put(tb.key, tb.value);
   });
   return f;
 }

@@ -7,7 +7,7 @@ class StoryguildPlugin extends Plugin {
     this.wordCache = new Map(); this.sections = {}; this._timers = {};
     const raw = (await this.loadData()) || {};
     this.data = Object.assign(clone(DEFAULT_DATA), raw);
-    this.data.modules = Object.assign({ world: true, plot: true }, raw.modules);
+    this.data.modules = Object.assign({ world: true, plot: true, trackbear: true }, raw.modules);
     this.data.migration = raw.migration || { state: 'new' };
     const ms = this.data.manuscript = Object.assign(clone(DEFAULT_DATA.manuscript), raw.manuscript || {});
     ms.settings = Object.assign(clone(DEFAULT_DS_SETTINGS), ms.settings || {}); ms.settings.keys = Object.assign(clone(DEFAULT_DS_SETTINGS.keys), (raw.manuscript && raw.manuscript.settings && raw.manuscript.settings.keys) || {});
@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { migrateWordsProperty, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
+    this.api = { migrateWordsProperty, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     this.registerView(VIEW_QN, (leaf) => new StoryNotesView(leaf));
@@ -93,6 +93,7 @@ class StoryguildPlugin extends Plugin {
   oldEnabled(key) { const id = OLD_IDS[key]; return !!(this.app.plugins && this.app.plugins.enabledPlugins && this.app.plugins.enabledPlugins.has(id)); }
   pausedNotice() {
     const paused = ['plot', 'world'].filter((k) => this.data.modules[k] && this.oldEnabled(k)).map((k) => (k === 'world' ? 'Worldkeeper' : 'Plot Weaver'));
+    if (this.data.modules.trackbear && this.oldEnabled('trackbear')) notice('Storyguild: TrackBear is now part of Storyguild. To switch, open Settings → Storyguild → Sections and click “Switch” next to TrackBear (your API key and sync history come with it).', 15000);
     if (paused.length) notice(`Storyguild: the ${paused.join(' and ')} section${paused.length > 1 ? 's are' : ' is'} paused while the separate plugin${paused.length > 1 ? 's are' : ' is'} turned on. Run “Import from Worldkeeper / Plot Weaver…” when you’re ready to switch.`, 12000);
   }
 
@@ -114,6 +115,11 @@ class StoryguildPlugin extends Plugin {
       const sub = await this.loadSection('world', WorldkeeperModule, 'Worldkeeper');
       if (sub) { HOST.world = sub; bindWorldNovel(sub); syncRoundsToWorld(); }
     }
+    if (this.data.modules.trackbear && !HOST.trackbear && !this.oldEnabled('trackbear')) {
+      if (this.data.trackbear == null) await adoptTrackBear(false);
+      const sub = await this.loadSection('trackbear', TrackBearModule.default || TrackBearModule, 'TrackBear Stats');
+      if (sub) HOST.trackbear = sub;
+    }
     syncSeries();
     if (HOST.world && !this.data.checklistMilestones) { this.data.checklistMilestones = 1; this.saveSoon(); moveChecklistTodosToMilestones().then((n) => { if (n) notice(`Storyguild: ${n} checklist step${n === 1 ? '' : 's'} moved from the Worldkeeper to-do list to Milestones & deadlines.`, 8000); }).catch((e) => console.error(e)); }
     // Counting rules can change between versions: bring every chapter's words property up to date once per version.
@@ -123,7 +129,7 @@ class StoryguildPlugin extends Plugin {
     this.refreshAll();
   }
   async loadSection(key, Cls, name) {
-    const manifest = Object.assign({}, this.manifest, { id: OLD_IDS[key], name, version: key === 'plot' ? HOST.plotVersion : HOST.worldVersion });
+    const manifest = Object.assign({}, this.manifest, { id: OLD_IDS[key], name, version: key === 'plot' ? HOST.plotVersion : key === 'trackbear' ? HOST.trackbearVersion : HOST.worldVersion });
     const sub = new Cls(this.app, manifest);
     sub.loadData = async () => this.data[key];
     sub.saveData = async (d) => { this.data[key] = d; if (key === 'world') { const p = activeProject(); if (p && reflectChecklistMilestones(p)) this.refreshDraftsmithSoon(); } if (key === 'plot') { this.saveSoon(700); return; } await this.saveNow(); };

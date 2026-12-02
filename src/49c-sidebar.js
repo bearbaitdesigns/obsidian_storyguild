@@ -6,7 +6,7 @@
    Old single panels in a saved layout are swapped for this one on start.
    ===================================================================== */
 const VIEW_SB = 'storyguild-sidebar';
-const SB_TABS = [['guide', '🧭 Chapter', 'Chapter guide: Plot Weaver cards and Plan notes for this chapter'], ['notes', '🗒️ Notes', 'Story notes: quick notes and reminders'], ['outline', '📖 Outline', 'The book’s chapters, in Manuscript order']];
+const SB_TABS = [['guide', 'Chapter', 'Chapter guide: Plot Weaver cards and Plan notes for this chapter'], ['notes', 'Notes', 'Story notes: quick notes and reminders'], ['outline', 'Outline', 'The book’s chapters, in Manuscript order']];
 
 class StorySidebarView extends ItemView {
   getViewType() { return VIEW_SB; }

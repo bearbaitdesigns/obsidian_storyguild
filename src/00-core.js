@@ -6,7 +6,7 @@ const { Plugin, ItemView, Modal, Setting, Notice, PluginSettingTab, TFile, TFold
 
 const SG_ID = 'storyguild';
 const VIEW_DS = 'storyguild-draftsmith';
-const OLD_IDS = { world: 'worldkeeper', plot: 'plot-weaver' };
+const OLD_IDS = { world: 'worldkeeper', plot: 'plot-weaver', trackbear: 'trackbear-stats' };
 
 /* ---------- tiny DOM builder (Draftsmith uses ds- classes) ---------- */
 function el(tag, a = {}, ...kids) {
@@ -155,7 +155,7 @@ const DEFAULT_DS_SETTINGS = {
 };
 const DEFAULT_DATA = {
   version: 1,
-  modules: { world: true, plot: true },
+  modules: { world: true, plot: true, trackbear: true },
   migration: { state: 'new' }, // new | postponed | done
   manuscript: { projects: [], series: [], activeId: '', settings: DEFAULT_DS_SETTINGS, ui: { tab: 'manuscript', round: '' } },
   world: null, // Worldkeeper settings (its old data.json)

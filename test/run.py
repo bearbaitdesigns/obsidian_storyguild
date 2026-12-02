@@ -916,7 +916,7 @@ async def main():
           await SGP.api.sbAdoptOldPanels(); await W(300); const d = { leaves: sbs().length, oldLeft: app.workspace.getLeavesOfType('storyguild-notes').length, vis: vis() };
           return { a, b, c, d, ol }; }""")
         print('15zd. story sidebar:', json.dumps(r, ensure_ascii=False))
-        assert r['a']['leaves'] == 1 and r['a']['vis'] == ['sb-pane-guide'] and r['a']['tabs'] == ['🧭 Chapter*', '🗒️ Notes', '📖 Outline'], r
+        assert r['a']['leaves'] == 1 and r['a']['vis'] == ['sb-pane-guide'] and r['a']['tabs'] == ['Chapter*', 'Notes', 'Outline'], r
         assert r['b']['leaves'] == 1 and r['b']['vis'] == ['sb-pane-notes'] and r['c']['vis'] == ['sb-pane-guide'] and r['c']['saved'] == 'guide', r
         assert r['d'] == {'leaves': 1, 'oldLeft': 0, 'vis': ['sb-pane-notes']}, r
         assert r['ol']['vis'] == ['sb-pane-outline'] and len(r['ol']['rows']) > 2 and sum(x.endswith('*') for x in r['ol']['rows']) == 1 and r['ol']['opened'] and r['ol']['nowCurrent'] == [r['ol']['tTitle']], r
@@ -924,6 +924,18 @@ async def main():
             await ev("""async (k) => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar(k); await W(300); if (k === 'guide') v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; });
               const shot = v.contentEl.cloneNode(true); shot.id = 'sbshot'; Object.assign(shot.style, { position: 'fixed', top: '0', left: '0', width: '330px', height: 'auto', zIndex: 99999, background: 'var(--background-secondary)', overflow: 'visible' }); shot.querySelectorAll('.sb-pane').forEach(p => { p.style.overflow = 'visible'; }); document.body.append(shot); }""", k)
             await page.locator('#sbshot').screenshot(path=f'{OUT}/15zd-sidebar-{k}.png'); await ev("() => document.getElementById('sbshot').remove()")
+        # 15ze. TrackBear runs as a Storyguild section; new chapter notes get the trackbear property (its default project)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear section' };
+          const views = Object.keys(app.viewRegistry).filter(k => k.startsWith('trackbear')); const cmds = Object.keys(app.commands.commands || {}).filter(k => k.startsWith('trackbear-stats:')).length;
+          const f0 = await SGP.api.createChapter('TB empty'); await W(300); const v0 = app.metadataCache.getFileCache(f0).frontmatter.trackbear;
+          tb.data = { fetchedAt: Date.now(), projects: [{ id: 7, uuid: 'u', title: 'The Salt Orchard', totals: {}, phase: 'drafting' }, { id: 8, uuid: 'v', title: 'Other', totals: {} }], goals: [], tallies: [], days: [], boards: [], hiddenBoards: 0 }; tb.settings.defaultProjectId = 7;
+          const f1 = await SGP.api.createChapter('TB linked'); await W(300); const v1 = app.metadataCache.getFileCache(f1).frontmatter.trackbear;
+          tb.data.projects.push({ id: 9, uuid: 'w', title: 'the salt orchard', totals: {} }); const v2 = SGP.api.trackbearProperty();
+          tb.settings.defaultProjectId = null; tb.data = null;
+          await app.vault.delete(f0); await app.vault.delete(f1);
+          return { views, cmds, v0: v0 === '' || v0 === null ? 'empty' : v0, v1, v2, version: tb.manifest.version, stored: 'baselines' in (SGP.data.trackbear || tb.settings) }; }""")
+        print('15ze. trackbear:', json.dumps(r))
+        assert r.get('views') == ['trackbear-stats-view'] and r['cmds'] >= 5 and r['v0'] == 'empty' and r['v1'] == 'The Salt Orchard' and r['v2'] == {'key': 'trackbear', 'value': '7'}, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

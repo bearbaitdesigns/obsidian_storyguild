@@ -15,6 +15,7 @@ async function readJson(path) { try { return JSON.parse(await app().vault.adapte
 async function detectOld() {
   const a = app(); const out = {};
   for (const [key, id] of Object.entries(OLD_IDS)) {
+    if (key === 'trackbear') continue; // TrackBear is brought over on its own (see adoptTrackBear)
     const dir = `${a.vault.configDir}/plugins/${id}`; const dataPath = `${dir}/data.json`;
     const manifest = a.plugins?.manifests?.[id] || null;
     const enabled = !!(a.plugins?.enabledPlugins && a.plugins.enabledPlugins.has(id));
@@ -122,4 +123,22 @@ class MigrationModal extends Modal {
     put(c, row);
   }
   onClose() { this.contentEl.empty(); }
+}
+
+/* ---------- TrackBear: bring over the separate TrackBear Stats plugin's settings ----------
+   Its API key, default project, sync history (each note's last-synced count) and preferences
+   are copied into Storyguild. The old plugin folder is left as it is (backed up first). */
+async function adoptTrackBear(switchNow) {
+  const a = app(); const id = OLD_IDS.trackbear; const path = `${a.vault.configDir}/plugins/${id}/data.json`;
+  const old = await readJson(path);
+  const mine = SG.data.trackbear;
+  if (old && (!mine || !mine.apiKey)) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19); const dir = `${a.vault.configDir}/plugins/${SG_ID}/backups/${stamp}`;
+    try { await a.vault.adapter.mkdir(dir); await a.vault.adapter.write(`${dir}/${id}.data.json`, JSON.stringify(old, null, 2)); } catch (e) { console.error(e); }
+    SG.data.trackbear = old;
+  } else if (mine == null) SG.data.trackbear = {};
+  if (switchNow && a.plugins && a.plugins.enabledPlugins && a.plugins.enabledPlugins.has(id)) { try { await a.plugins.disablePluginAndSave(id); } catch (e) { console.error(e); } }
+  await SG.saveNow();
+  if (old && switchNow) notice('TrackBear is now running inside Storyguild, with your API key and sync history. The separate TrackBear Stats plugin was turned off (not uninstalled).', 10000);
+  return !!old;
 }

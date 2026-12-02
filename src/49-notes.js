@@ -72,7 +72,7 @@ class StoryNotesView extends ItemView {
     box.title = this.draft.link ? 'This note will link to the note you have open. Click to leave it untied.' : 'Click to tie this note to the note you have open.';
   }
   render() {
-    const root = this.contentEl; const sc = root.closest('.sb-root') || root; const keepScroll = sc.scrollTop; root.empty(); root.addClass('qn-root');
+    const root = this.contentEl; const keepScroll = root.scrollTop; root.empty(); root.addClass('qn-root');
     if (this._md) this._md.unload(); this._md = new ob.Component(); this._md.load();
     const p = ensureProject(); const items = qnList(p); const d = this.draft;
     const due = items.filter((x) => ['today', 'overdue'].includes(qnDueState(x))).length;
@@ -101,7 +101,7 @@ class StoryNotesView extends ItemView {
     put(root, el('div', { class: 'qn-filters' }, fl('all', 'Open'), fl('notes', 'Notes'), fl('reminders', 'Reminders'), fl('done', 'Done')), items.length > 6 ? search : null);
     put(root, el('div', { class: 'qn-list' }));
     this.renderList(p);
-    sc.scrollTop = keepScroll;
+    root.scrollTop = keepScroll;
   }
   renderList(p) {
     const list = this.contentEl.querySelector('.qn-list'); if (!list) return; list.replaceChildren();

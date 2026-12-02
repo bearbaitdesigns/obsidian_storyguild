@@ -85,7 +85,7 @@ class ChapterGuideView extends ItemView {
   }
   md(text, into, src) { ob.MarkdownRenderer.render(app(), String(text || ''), into, src || '', this._md).catch(() => into.setText(String(text || ''))); }
   render() {
-    const root = this.contentEl; const sc = root.closest('.sb-root') || root; const keep = sc.scrollTop; root.empty(); root.addClass('qn-root', 'cg-root');
+    const root = this.contentEl; const keep = root.scrollTop; root.empty(); root.addClass('qn-root', 'cg-root');
     if (this._md) this._md.unload(); this._md = new ob.Component(); this._md.load();
     const f = this.current() || this.file || null; this.file = f;
     const p = f ? cgProjectOf(f) : null;
@@ -165,7 +165,7 @@ class ChapterGuideView extends ItemView {
       det.append(side(chs[at - 1], '◀ Previous'), side(chs[at + 1], 'Next ▶'));
       put(root, det);
     }
-    sc.scrollTop = keep;
+    root.scrollTop = keep;
   }
 }
 async function openChapterGuide() { const sb = await openStorySidebar('guide'); return sb && sb.kid ? sb.kid('guide') : null; }

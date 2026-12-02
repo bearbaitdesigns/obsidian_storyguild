@@ -17,11 +17,11 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { migrateWordsProperty, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
+    this.api = { migrateWordsProperty, sbLayoutReport, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
-    this.registerView(VIEW_QN, (leaf) => new StoryNotesView(leaf));
-    this.registerView(VIEW_CG, (leaf) => new ChapterGuideView(leaf));
+    this.registerView(VIEW_QN, (leaf) => new SbOldPanelView(leaf, VIEW_QN));
+    this.registerView(VIEW_CG, (leaf) => new SbOldPanelView(leaf, VIEW_CG));
     this.registerView(VIEW_SB, (leaf) => new StorySidebarView(leaf));
     installWordwrightDraftsmith(this);
     this.addRibbonIcon('feather', 'Open Draftsmith', () => this.openDraftsmith());
@@ -31,6 +31,7 @@ class StoryguildPlugin extends Plugin {
     this.addRibbonIcon('compass', 'Chapter guide', () => openChapterGuide());
     cmd('import-vulgar', 'Import a language from Vulgar (Wordwright)', () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } openVulgarImport(); });
     cmd('test-say-it', 'Test the Say it voice (Wordwright)', () => testSayVoice());
+    cmd('sidebar-layout-report', 'Copy a Story sidebar layout report (for troubleshooting)', () => sbLayoutReport());
     cmd('open-outline', 'Open the book outline in the story sidebar', () => openStorySidebar('outline'));
     cmd('open-chapter-guide', 'Open chapter guide (Plot Weaver summary and Plan notes for this chapter)', () => openChapterGuide());
     cmd('open-story-notes', 'Open story notes (quick notes and reminders)', () => openStoryNotes());

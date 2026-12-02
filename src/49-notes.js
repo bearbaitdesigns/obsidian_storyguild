@@ -33,8 +33,9 @@ function qnCurrentRef() {
 /** reminders due today or earlier, in every book */
 function qnDueCount() { let n = 0; for (const p of DS().projects) for (const x of qnList(p)) { const s = qnDueState(x); if (s === 'today' || s === 'overdue') n++; } return n; }
 
-class StoryNotesView extends ItemView {
-  constructor(leaf) { super(leaf); this.filter = 'all'; this.q = ''; this.draft = { text: '', kind: 'note', due: '', link: true }; this.editing = null; }
+/** Story notes, drawn into a pane of the Story sidebar. A plain component, not an Obsidian view: it never touches a leaf. */
+class StoryNotesView extends ob.Component {
+  constructor(pane) { super(); this.contentEl = pane; this.containerEl = pane; this.filter = 'all'; this.q = ''; this.draft = { text: '', kind: 'note', due: '', link: true }; this.editing = null; }
   getViewType() { return VIEW_QN; }
   getDisplayText() { return 'Story notes'; }
   getIcon() { return 'sticky-note'; }

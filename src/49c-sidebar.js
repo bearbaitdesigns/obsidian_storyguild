@@ -21,7 +21,7 @@ class StorySidebarView extends ItemView {
     this.kids = {};
     for (const [k] of SB_TABS) {
       const pane = el('div', { class: `sb-pane sb-pane-${k}` }); root.append(pane); this.panes[k] = pane;
-      const kid = new kids[k](this.leaf); kid.contentEl = pane; kid.containerEl = pane; this.kids[k] = kid;
+      const kid = new kids[k](pane); this.kids[k] = kid;
       this.addChild(kid); await kid.onOpen();
     }
     this.show(this.tab);
@@ -43,7 +43,7 @@ class StorySidebarView extends ItemView {
 
 /** Outline tab: the book's chapters as the Manuscript tab lists them; click one to open it */
 class SbOutline extends ob.Component {
-  constructor() { super(); this.contentEl = null; this.containerEl = null; }
+  constructor(pane) { super(); this.contentEl = pane; this.containerEl = pane; }
   async onOpen() { this.registerEvent(app().workspace.on('file-open', () => this.mark())); this.render(); }
   async onClose() {}
   book() { const f = app().workspace.getActiveFile(); return (f && cgProjectOf(f)) || activeProject(); }
@@ -74,6 +74,16 @@ class SbOutline extends ob.Component {
   }
 }
 
+/** Story notes / Chapter guide used to be panels of their own. Kept only so a saved layout that still holds one
+    can open, after which it is swapped for the Story sidebar. */
+class SbOldPanelView extends ItemView {
+  constructor(leaf, type) { super(leaf); this.type = type; }
+  getViewType() { return this.type; }
+  getDisplayText() { return 'Story sidebar'; }
+  getIcon() { return 'book-marked'; }
+  async onOpen() { this.contentEl.setText('This panel is now part of the Story sidebar.'); setTimeout(() => sbAdoptOldPanels().catch(console.error), 50); }
+}
+
 /** the open sidebar (or a new one), switched to a tab */
 async function openStorySidebar(tab) {
   const ws = app().workspace; let leaf = ws.getLeavesOfType(VIEW_SB)[0];
@@ -89,4 +99,17 @@ async function sbAdoptOldPanels() {
   const ws = app().workspace; const old = [...ws.getLeavesOfType(VIEW_CG), ...ws.getLeavesOfType(VIEW_QN)]; if (!old.length) return;
   const have = ws.getLeavesOfType(VIEW_SB).length;
   for (const [i, l] of old.entries()) { if (i === 0 && !have) { DS().ui.sideTab = l.view.getViewType() === VIEW_QN ? 'notes' : 'guide'; await l.setViewState({ type: VIEW_SB }); } else l.detach(); }
+}
+
+/** sizes of the Story sidebar and every box around it, copied to the clipboard (to diagnose layout problems with a theme) */
+async function sbLayoutReport() {
+  const l = app().workspace.getLeavesOfType(VIEW_SB)[0]; if (!l) { notice('Open the Story sidebar first.'); return ''; }
+  const v = l.view; const rows = [];
+  const line = (x) => { const r = x.getBoundingClientRect(); const cs = getComputedStyle(x); return `${x.tagName.toLowerCase()}.${[...x.classList].join('.')}${x.dataset.type ? `[${x.dataset.type}]` : ''} · h ${Math.round(r.height)} · top ${Math.round(r.top)} · display ${cs.display} · overflow ${cs.overflowY} · flex ${cs.flex} · children ${x.children.length}`; };
+  for (const p of [...v.contentEl.querySelectorAll(':scope > *')]) rows.push('  ' + line(p));
+  let x = v.contentEl; for (let i = 0; x && i < 8; i++, x = x.parentElement) rows.unshift(line(x));
+  const leafBox = v.containerEl.parentElement; if (leafBox) rows.push('slot children: ' + [...leafBox.children].map((c) => `${c.className}${c.dataset.type ? `[${c.dataset.type}]` : ''}`).join(' | '));
+  rows.unshift(`Storyguild ${SG.manifest.version} · window ${window.innerHeight}px`);
+  const text = rows.join('\n'); try { await navigator.clipboard.writeText(text); notice('Sidebar layout report copied. Paste it into the chat.', 8000); } catch (e) { console.log(text); notice('Sidebar layout report written to the developer console.', 8000); }
+  return text;
 }

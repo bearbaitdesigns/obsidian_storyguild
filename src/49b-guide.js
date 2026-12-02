@@ -63,7 +63,9 @@ async function cgOpenPlan(p, methodId) {
   for (const l of app().workspace.getLeavesOfType(VIEW_DS)) if (l.view instanceof DraftsmithView) { planOf(p).tab = methodId; l.view.render(); }
 }
 
-class ChapterGuideView extends ItemView {
+/** The Chapter guide, drawn into a pane of the Story sidebar. A plain component, not an Obsidian view: it never touches a leaf. */
+class ChapterGuideView extends ob.Component {
+  constructor(pane) { super(); this.contentEl = pane; this.containerEl = pane; }
   getViewType() { return VIEW_CG; }
   getDisplayText() { return 'Chapter guide'; }
   getIcon() { return 'compass'; }

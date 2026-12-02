@@ -924,6 +924,11 @@ async def main():
             await ev("""async (k) => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const v = await SGP.api.openStorySidebar(k); await W(300); if (k === 'guide') v.kid('guide').contentEl.querySelectorAll('details.cg-fold').forEach(d => { d.open = true; });
               const shot = v.contentEl.cloneNode(true); shot.id = 'sbshot'; Object.assign(shot.style, { position: 'fixed', top: '0', left: '0', width: '330px', height: 'auto', zIndex: 99999, background: 'var(--background-secondary)', overflow: 'visible' }); shot.querySelectorAll('.sb-pane').forEach(p => { p.style.overflow = 'visible'; }); document.body.append(shot); }""", k)
             await page.locator('#sbshot').screenshot(path=f'{OUT}/15zd-sidebar-{k}.png'); await ev("() => document.getElementById('sbshot').remove()")
+        # 15zd2. the tabs' contents are plain components inside the sidebar: no Obsidian view boxes, no leaf
+        r = await ev("""async () => { const v = await SGP.api.openStorySidebar('guide'); await new Promise(r => setTimeout(r, 200));
+          return { boxes: v.containerEl.querySelectorAll('.workspace-leaf-content, .view-content').length, ownBox: v.contentEl.classList.contains('view-content'), leafless: Object.values(v.kids).every(k => !k.leaf && k.contentEl.classList.contains('sb-pane')), hasGuide: !!v.contentEl.querySelector('.cg-root'), hasNotes: !!v.contentEl.querySelector('.sb-pane-notes .qn-compose') }; }""")
+        print('15zd2. plain tab contents:', json.dumps(r)); rep = await ev("() => SGP.api.sbLayoutReport()"); print(rep); assert 'sb-root' in rep and 'slot children' in rep
+        assert r == {'boxes': 1, 'ownBox': True, 'leafless': True, 'hasGuide': True, 'hasNotes': True}, r
         # 15ze. TrackBear runs as a Storyguild section; new chapter notes get the trackbear property (its default project)
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear section' };
           const views = Object.keys(app.viewRegistry).filter(k => k.startsWith('trackbear')); const cmds = Object.keys(app.commands.commands || {}).filter(k => k.startsWith('trackbear-stats:')).length;

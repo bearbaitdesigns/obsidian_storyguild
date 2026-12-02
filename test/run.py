@@ -867,7 +867,8 @@ async def main():
           const f = app.vault.getMarkdownFiles().find(x => x.path.startsWith(p.folder || '') && (app.metadataCache.getFileCache(x)?.frontmatter || {})['plotweaver-chapter'] && n && n.chapters.some(c => c.id === String(app.metadataCache.getFileCache(x).frontmatter['plotweaver-chapter'])));
           if (!f) return { err: 'no linked chapter', pw: !!n };
           const secId = String(app.metadataCache.getFileCache(f).frontmatter['plotweaver-chapter']);
-          n.beats.push({ id: 'cgtest1', title: 'The guide card', summary: 'Mara **hides** the key.', plotlineId: n.plotlines[0].id, povId: null, chapterId: secId, status: 'active', order: 999, influences: [] });
+          const pv0 = { id: 'cgpov', name: n.plotlines[0].name, color: '#ff8800' }; n.povs.push(pv0);
+          n.beats.push({ id: 'cgtest1', title: 'The guide card', summary: 'Mara **hides** the key.', plotlineId: n.plotlines[0].id, povId: 'cgpov', chapterId: secId, status: 'active', order: 999, influences: [] });
           const other = n.beats.find(b => b.chapterId && b.chapterId !== secId && b.status === 'active'); const other2 = n.beats.filter(b => b.chapterId !== secId && b.status === 'active')[1];
           n.beats.push({ id: 'cgtest1b', title: 'Same chapter card', summary: '', plotlineId: n.plotlines[0].id, chapterId: secId, status: 'active', order: 998, influences: [] });
           n.beats.find(b => b.id === 'cgtest1').influences.push({ to: other.id, note: 'Payoff later' }, { to: 'cgtest1b', note: 'same chapter' }); other2.influences.push({ to: 'cgtest1', note: 'Setup earlier' });
@@ -879,12 +880,15 @@ async def main():
           await app.commands.executeCommandById('storyguild:open-chapter-guide'); await W(600);
           const root = document.querySelector('.cg-root'); const txt = root ? root.textContent : '';
           const cards = [...root.querySelectorAll('.cg-card b')].map(x => x.textContent); const plan = [...root.querySelectorAll('.cg-plan .cg-card-h b')].map(x => x.textContent);
+          const g = [...root.querySelectorAll('.cg-card')].find(x => x.textContent.includes('The guide card')); const chips = [...g.querySelectorAll('.qn-chip')].map(x => x.textContent); const stacked = getComputedStyle(g).flexDirection; const order = [...g.children].map(x => x.className);
+          n.povs = n.povs.filter(x => x.id !== 'cgpov');
           const strong = txt.includes('hides'); const links = [...root.querySelectorAll('.cg-link')].map(x => x.querySelector('.cg-dir').textContent + ' | ' + x.querySelector('.cg-card-h b').textContent + ' | ' + (x.querySelector('.cg-note') || {}).textContent);
           other2.influences = other2.influences.filter(i => i.to !== 'cgtest1');
           n.beats = n.beats.filter(b => !String(b.id).startsWith('cgtest')); SGP.sections.plot.commit(); p.plan.on = []; 
-          return { cards, plan, strong, hasLetter: txt.includes('The letter arrives.'), hasNotLinked: txt.includes('Not linked'), hasGoal: txt.includes('Escape'), parked: txt.includes('Parked card'), links, other: other.title, other2: other2.title }; }""")
+          return { cards, plan, strong, hasLetter: txt.includes('The letter arrives.'), hasNotLinked: txt.includes('Not linked'), hasGoal: txt.includes('Escape'), parked: txt.includes('Parked card'), links, chips, stacked, order, other: other.title, other2: other2.title }; }""")
         print('15zc. chapter guide:', json.dumps(r))
         assert r.get('cards') and 'The guide card' in r['cards'] and r['strong'] and not r['parked'], r
+        assert len(r['chips']) == 1 and r['chips'][0].startswith('👁') and r['stacked'] == 'column' and r['order'][:2] == ['cg-card-h', 'qn-meta'], r
         assert len(r['links']) == 2 and any(l.startswith('➡ Follows from “The guide card” | ' + r['other']) and l.endswith('Payoff later') for l in r['links']) and any(l.startswith('⬅ Leads into “The guide card” | ' + r['other2']) for l in r['links']), r
         assert 'Catalyst' in r['plan'] and '1. Rooftop chase' in r['plan'] and r['hasLetter'] and r['hasGoal'] and not r['hasNotLinked'], r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book

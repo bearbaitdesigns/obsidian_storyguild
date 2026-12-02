@@ -102,7 +102,7 @@ class ChapterGuideView extends ItemView {
         const go = el('button', { class: 'clickable-icon qn-act', 'aria-label': 'Show on the board', title: 'Show on the board' }); ob.setIcon(go, 'arrow-up-right'); go.addEventListener('click', () => HOST.plot.openBoard(n.id, b.id));
         pw.append(el('div', { class: 'qn-item cg-card', style: { '--cg': (line && line.color) || 'var(--interactive-accent)' } },
           el('div', { class: 'cg-card-h' }, el('b', {}, b.title || 'Untitled'), el('span', { class: 'qn-grow' }), go),
-          el('div', { class: 'qn-meta' }, line ? el('span', { class: 'qn-chip cg-line' }, line.name) : null, pov ? el('span', { class: 'qn-chip', style: pov.color ? { borderColor: pov.color, color: pov.color } : {} }, `👁 ${pov.name}`) : null, b.offscreen ? el('span', { class: 'qn-chip' }, 'off-page') : null),
+          el('div', { class: 'qn-meta' }, line && !(pov && lc(pov.name) === lc(line.name)) ? el('span', { class: 'qn-chip cg-line', title: 'Plotline' }, line.name) : null, pov ? el('span', { class: 'qn-chip', title: line && lc(pov.name) === lc(line.name) ? 'POV (and plotline)' : 'POV', style: pov.color ? { borderColor: pov.color, color: pov.color } : {} }, `👁 ${pov.name}`) : null, b.offscreen ? el('span', { class: 'qn-chip' }, 'off-page') : null),
           sum));
       }
     }

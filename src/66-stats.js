@@ -224,6 +224,24 @@ function renderStats(view, p, body) {
     const bestDay = rows.reduce((a, x) => (x.value > a.value ? x : a));
     put(grid, cardBox('Words by weekday', `average for the ${rangeLabel.toLowerCase()}${bestDay.value ? ` · best: ${bestDay.label}` : ''}`, hbars(rows, { L: 48, rh: 24 })));
   }
+  /* writing sprints (from the Writing panel) */
+  {
+    const from = range === 'all' ? '' : r.length ? r[0].date : today();
+    const sp = (p.sprints || []).filter((x) => isoDay(new Date(x.at)) >= from);
+    if (sp.length) {
+      const mins = sp.reduce((a, x) => a + (+x.mins || 0), 0); const words = sp.reduce((a, x) => a + (+x.words || 0), 0);
+      const best = sp.reduce((b, x) => (x.words > (b ? b.words : -Infinity) ? x : b), null);
+      const fastest = sp.filter((x) => x.mins >= 5).reduce((b, x) => { const v = x.words / x.mins; return !b || v > b.v ? { x, v } : b; }, null);
+      const when = (x) => new Date(x.at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      const t = withTable(view, 'sprints', el('div', { class: 'ds-facts' },
+        [['Sprints', fmtN(sp.length)], ['Time sprinting', fmtDur(mins)], ['Words in sprints', `${words >= 0 ? '+' : ''}${fmtN(words)}`], ['Average sprint', `${fmtDur(mins / sp.length)} · ${fmtN(Math.round(words / sp.length))} words`],
+          ['Average pace', mins ? `${fmtN(Math.round((words / mins) * 60))} words/hour` : '—'], ['Best sprint', best ? `${fmtN(best.words)} words · ${fmtDur(best.mins)}` : '—'], ...(fastest ? [['Fastest (5+ min)', `${fmtN(Math.round(fastest.v * 60))} words/hour`]] : [])]
+          .map(([k, v]) => el('div', {}, el('span', {}, k), el('b', {}, v)))),
+        sp.slice().reverse().map((x) => [when(x), fmtDur(x.mins) + (x.planned && Math.abs(x.planned - x.mins) > 0.5 ? ` of ${x.planned}` : ''), `${x.words >= 0 ? '+' : ''}${fmtN(x.words)}`, x.mins ? fmtN(Math.round((x.words / x.mins) * 60)) : '—']), ['Started', 'Length', 'Words', 'Words/hour']);
+      const c = cardBox('Writing sprints', `${rangeLabel.toLowerCase()} · from the Writing panel`, t.body); c.querySelector('.ds-sch').append(t.btn); put(grid, c);
+    } else put(grid, cardBox('Writing sprints', rangeLabel.toLowerCase(), el('p', { class: 'ds-hint' }, 'No sprints yet. Start one in the Writing panel (✍️ in the ribbon) and it shows up here.')));
+  }
+
   /* drafts */
   {
     const hist = (p.draftHistory || []).map((h) => ({ ...h, words: h.n === p.draft ? total : h.words }));

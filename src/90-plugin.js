@@ -17,12 +17,16 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { migrateWordsProperty, picPlan, picUnused, picApply, picKeepNote, picFolderFor, picUploadPath, sbLayoutReport, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
+    this.api = { migrateWordsProperty, tbNoteChange, tbSyncNow, tbDirty: () => _tbDirty, openWriting, wrNumbers, spr: () => SPR, sprStart, sprPause, sprResume, sprFinish, sprCancel, WR, tbDailyDue, tbDailyTick, writeWordCount, flushPendingWords, setWordsInEditor, picPlan, picUnused, picApply, picKeepNote, picFolderFor, picUploadPath, sbLayoutReport, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     this.registerView(VIEW_QN, (leaf) => new SbOldPanelView(leaf, VIEW_QN));
     this.registerView(VIEW_CG, (leaf) => new SbOldPanelView(leaf, VIEW_CG));
     this.registerView(VIEW_SB, (leaf) => new StorySidebarView(leaf));
+    this.registerView(VIEW_WR, (leaf) => new WritingView(leaf));
+    this.addRibbonIcon('pen-line', 'Writing: goals and writing sprints', () => openWriting());
+    wrInstall(this);
+    tbCloseInstall(this);
     installWordwrightDraftsmith(this);
     this.addRibbonIcon('feather', 'Open Draftsmith', () => this.openDraftsmith());
     const cmd = (id, name, fn) => this.addCommand({ id, name, callback: fn });
@@ -32,6 +36,9 @@ class StoryguildPlugin extends Plugin {
     cmd('import-vulgar', 'Import a language from Vulgar (Wordwright)', () => { if (!HOST.world) { notice('Turn on the Worldkeeper section first.'); return; } openVulgarImport(); });
     cmd('test-say-it', 'Test the Say it voice (Wordwright)', () => testSayVoice());
     cmd('organize-pictures', 'Organize Worldkeeper pictures (profile pictures, banners, galleries)…', () => openPictureOrganizer());
+    cmd('open-writing', 'Open the Writing panel (goals and writing sprints)', () => openWriting());
+    cmd('sprint-start-pause', 'Writing sprint: start, pause or resume', () => (!SPR.on ? sprStart() : SPR.running ? sprPause() : sprResume()));
+    cmd('sprint-finish', 'Writing sprint: finish and save', () => sprFinish(false));
     cmd('sidebar-layout-report', 'Copy a Story sidebar layout report (for troubleshooting)', () => sbLayoutReport());
     cmd('open-outline', 'Open the book outline in the story sidebar', () => openStorySidebar('outline'));
     cmd('open-chapter-guide', 'Open chapter guide (Plot Weaver summary and Plan notes for this chapter)', () => openChapterGuide());
@@ -69,8 +76,10 @@ class StoryguildPlugin extends Plugin {
     cmd('import-old', 'Import from Worldkeeper / Plot Weaver…', async () => { const f = await detectOld(); if (!f.world && !f.plot) notice('Worldkeeper and Plot Weaver were not found in this vault.'); else new MigrationModal(f, true).open(); });
     this.addSettingTab(new StoryguildSettingTab(this));
 
-    this.registerEvent(this.app.vault.on('modify', (f) => { if (!isChapterFile(f)) return; clearTimeout(this._timers[f.path]); this._timers[f.path] = setTimeout(() => recount(f), 1500); }));
+    this.registerEvent(this.app.vault.on('modify', (f) => { if (!isChapterFile(f)) return; clearTimeout(this._timers[f.path]); this._timers[f.path] = setTimeout(() => recount(f), 1500); try { tbNoteChange(f); } catch (e) { console.error(e); } }));
     this.registerEvent(this.app.metadataCache.on('changed', (f) => { if (HOST.world) try { relFromNote(f); } catch (e) { console.error(e); } if (isChapterFile(f)) { this.refreshDraftsmithSoon(); try { povFromChapter(f); } catch (e) { console.error(e); } } }));
+    this.registerEvent(this.app.workspace.on('layout-change', () => { if (_pendingWords.size) flushPendingWords(); }));
+    this.registerEvent(this.app.workspace.on('file-open', () => { if (_pendingWords.size) flushPendingWords(); }));
     this.registerEvent(this.app.vault.on('create', (f) => { if (isChapterFile(f)) this.refreshDraftsmithSoon(); }));
     this.registerEvent(this.app.vault.on('delete', (f) => { if (f instanceof TFile && this.wordCache.delete(f.path)) this.refreshDraftsmithSoon(); }));
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.onRename(f, old)));
@@ -81,6 +90,7 @@ class StoryguildPlugin extends Plugin {
   }
 
   async startup() {
+    this.registerInterval(window.setInterval(() => tbDailyTick().catch(console.error), 60000)); setTimeout(() => tbDailyTick().catch(console.error), 20000);
     try { picWatch(this); } catch (e) { console.error('Storyguild pictures', e); }
     try { await sbAdoptOldPanels(); } catch (e) { console.error('Storyguild sidebar', e); }
     const found = await detectOld();

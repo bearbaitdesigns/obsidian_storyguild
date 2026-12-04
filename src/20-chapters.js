@@ -194,12 +194,44 @@ async function startManuscriptDraft(p, note, bumpAll) {
 function isChapterFile(f) { return f instanceof TFile && f.extension === 'md' && DS().projects.some((p) => f.path.startsWith(chaptersFolder(p) + '/')); }
 /** Recount every chapter note (e.g. after the counting rules change). Writes only counts that differ. */
 async function recountAll() { let n = 0; for (const f of app().vault.getMarkdownFiles()) if (isChapterFile(f)) { await recount(f); n++; } return n; }
+/* ---------- writing the word count without disturbing the editor ----------
+   Writing a property to the file on disk while the chapter is open makes Obsidian say
+   "… has been modified externally, merging changes". So while a chapter is open, the count goes
+   into the editor's own text (left out of Undo) and Obsidian saves it with your typing.
+   If that can't be done, the count waits and is written once the chapter isn't open any more. */
+const _pendingWords = new Map(); // path → [key, count]
+function openEditorsFor(f) { return app().workspace.getLeavesOfType('markdown').map((l) => l.view).filter((v) => v && v.file && v.file.path === f.path && v.editor); }
+function setWordsInEditor(v, key, n) {
+  const cm = v.editor && v.editor.cm; if (!cm || !cm.state || typeof cm.dispatch !== 'function') return false;
+  let T; try { T = require('@codemirror/state').Transaction; } catch (e) { return false; }
+  if (!T || !T.addToHistory) return false;
+  const doc = cm.state.doc.toString(); const m = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n|$)/.exec(doc); if (!m) return false;
+  const head = doc.indexOf('\n') + 1; const body = m[1]; const line = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:[^\\n]*$`, 'm').exec(body);
+  const text = `${key}: ${n}`;
+  const change = line ? { from: head + line.index, to: head + line.index + line[0].length, insert: text } : { from: head + body.length, to: head + body.length, insert: (body.length ? '\n' : '') + text };
+  cm.dispatch({ changes: change, annotations: T.addToHistory.of(false) });
+  return true;
+}
+async function writeWordCount(f, key, n) {
+  const eds = openEditorsFor(f);
+  if (!eds.length) { _pendingWords.delete(f.path); await setFm(f, (x) => { x[key] = n; }); return 'file'; }
+  if (eds.some((v) => setWordsInEditor(v, key, n))) { _pendingWords.delete(f.path); return 'editor'; }
+  _pendingWords.set(f.path, [key, n]); return 'later';
+}
+/** write counts that waited for their chapter to close */
+async function flushPendingWords() {
+  for (const [path, [key, n]] of [..._pendingWords]) {
+    const f = app().vault.getAbstractFileByPath(path); if (!(f instanceof TFile)) { _pendingWords.delete(path); continue; }
+    if (openEditorsFor(f).length) continue;
+    _pendingWords.delete(path); try { await setFm(f, (x) => { x[key] = n; }); } catch (e) { console.error(e); }
+  }
+}
 async function recount(f) {
   if (!isChapterFile(f)) return;
   const n = countWords(await app().vault.cachedRead(f)); SG.wordCache.set(f.path, n);
   if (DSS().autoWords) {
     const fm = fmOf(f); const k = wordsKey(); const cur = fm[k] == null ? null : +String(fm[k]).replace(/[,\s_]/g, '');
-    if (cur !== n) await setFm(f, (x) => { x[k] = n; });
+    if (cur !== n) await writeWordCount(f, k, n);
   }
   for (const p of DS().projects) if (f.path.startsWith(chaptersFolder(p) + '/')) recordHistory(p);
   SG.refreshDraftsmithSoon();
@@ -318,4 +350,46 @@ async function migrateWordsProperty(removeOld = false) {
   if (copied) notice(`Storyguild copied ${copied} word count${copied === 1 ? '' : 's'} into the “words” property.`, 8000);
   if (removeOld) notice(removed ? `Removed ${removed} old word-count propert${removed === 1 ? 'y' : 'ies'} (WordCount and similar). Every note keeps its count in “words”.` : 'No old word-count properties found. Everything uses “words”.', 8000);
   return { copied, removed };
+}
+
+/* ---------- TrackBear: one quiet sync a day ----------
+   At the time you choose (default 9 PM), every linked chapter is synced to TrackBear, so each day's words
+   are logged on that day. If Obsidian isn't open then, it syncs the next time it is (a missed day's words
+   are logged on that day instead). A notice shows only when words are logged or something goes wrong.
+   Settings in SG.data.tbDaily = { on, time: 'HH:MM', last: 'YYYY-MM-DD' }. */
+const TB_DAILY_DEF = { on: true, time: '21:00', last: '', onClose: true };
+function tbDailySet() { SG.data.tbDaily = Object.assign({}, TB_DAILY_DEF, SG.data.tbDaily || {}); return SG.data.tbDaily; }
+/** is a daily sync due now? (exported for tests) */
+function tbDailyDue(now = new Date()) {
+  const st = tbDailySet(); if (!st.on) return false;
+  const [hh, mm] = String(st.time || '21:00').split(':').map((x) => +x || 0); const at = new Date(now); at.setHours(hh, mm, 0, 0);
+  const day = isoDay(now); if (st.last === day) return false;
+  if (now >= at) return true; // today's time has passed
+  // before today's time: a sync is still owed for a day that was missed (the last one was before yesterday's time)
+  const y = new Date(now); y.setDate(y.getDate() - 1); return !!st.last && st.last < isoDay(y);
+}
+let _tbDailyBusy = false;
+async function tbDailyTick(now = new Date()) {
+  const tb = HOST.trackbear; if (_tbDailyBusy || !tb || !tb.sync || !tb.settings || !tb.settings.apiKey || !tbDailyDue(now)) return false;
+  _tbDailyBusy = true;
+  try { await tb.sync.sync({ quiet: true }); _tbDirty = false; const st = tbDailySet(); st.last = isoDay(now); SG.saveSoon(); return true; }
+  catch (e) { console.error('Storyguild → TrackBear daily sync', e); return false; }
+  finally { _tbDailyBusy = false; }
+}
+
+/* ---------- TrackBear: sync when Obsidian closes ----------
+   Uses Obsidian's "about to quit" moment (it waits for the sync, up to 10 seconds). Only when a chapter
+   linked to TrackBear changed since the last sync. On phones, where closing isn't reported reliably, it
+   also syncs when Obsidian goes to the background. */
+let _tbDirty = false;
+function tbLinked(f) { const tb = HOST.trackbear; if (!tb || !tb.settings) return false; const v = fmOf(f)[tb.settings.projectProperty || 'trackbear']; return v != null && String(v).trim() !== ''; }
+function tbNoteChange(f) { if (tbLinked(f)) _tbDirty = true; }
+async function tbSyncNow(reason) {
+  const tb = HOST.trackbear; const st = tbDailySet(); if (!_tbDirty || !st.onClose || !tb || !tb.sync || !tb.settings || !tb.settings.apiKey) return false;
+  try { await Promise.race([tb.sync.sync({ quiet: true }), new Promise((r) => setTimeout(r, 10000))]); _tbDirty = false; return true; }
+  catch (e) { console.error(`Storyguild → TrackBear (${reason})`, e); return false; }
+}
+function tbCloseInstall(plugin) {
+  plugin.registerEvent(app().workspace.on('quit', (tasks) => { if (_tbDirty) tasks.add(() => tbSyncNow('closing')); }));
+  if (ob.Platform && ob.Platform.isMobile) plugin.registerDomEvent(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') tbSyncNow('to the background'); });
 }

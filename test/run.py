@@ -963,6 +963,76 @@ async def main():
         assert r['unused'] == [P + 'Old/stray.png'] and r['where'] == [P + 'Pic Alayne/IMG_1.png', P + 'Pic Alayne/IMG_2.jpg', 'World/Pictures/Shared/both.png'] and r['resolves'] == r['where'], r
         assert r['up'] == P + 'Pic Alayne/Pic Alayne.jpg' and r['up2'] == P + 'Pic Alayne/Pic Alayne.png', r
         assert r['moved'] == 2 and r['after'] == [P + 'Pic Alayne Stark/IMG_1.png', P + 'Pic Alayne Stark/IMG_2.jpg'] and r['again'] == 0, r
+        # 15zh. live word count never writes behind an open editor (no "modified externally" notice)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const V = app.vault;
+          const f = await V.create('Notes/WC open.md', '---\\nstatus: draft\\nwords: 3\\n---\\nOne two three'); const g = await V.create('Notes/WC closed.md', '---\\nwords: 1\\n---\\nx'); await W(200);
+          // a stand-in for Obsidian's editor (CodeMirror): a text buffer that records what was dispatched
+          let doc = await V.read(f); const sent = [];
+          const cm = { get state() { return { doc: { toString: () => doc } }; }, dispatch(tr) { sent.push(tr); const c = tr.changes; doc = doc.slice(0, c.from) + c.insert + doc.slice(c.to); } };
+          const view = { file: f, editor: { cm }, getViewType: () => 'markdown' }; const leaf = { view }; app.workspace.leaves.push(leaf);
+          const realReq = window.require; window.require = (m) => m === '@codemirror/state' ? { Transaction: { addToHistory: { of: (v) => ({ addToHistory: v }) } } } : realReq(m);
+          const diskBefore = await V.read(f);
+          const a = await SGP.api.writeWordCount(f, 'words', 57); const diskAfter = await V.read(f);
+          const b = await SGP.api.writeWordCount(g, 'words', 9); await W(100); const gText = await V.read(g);
+          window.require = realReq; // no CodeMirror module: the count waits for the chapter to close
+          const c = await SGP.api.writeWordCount(f, 'words', 60); const waitDisk = await V.read(f);
+          app.workspace.leaves.splice(app.workspace.leaves.indexOf(leaf), 1); await SGP.api.flushPendingWords(); await W(100); const flushed = app.metadataCache.getFileCache(f).frontmatter.words;
+          await V.delete(f); await V.delete(g);
+          return { a, editorText: doc.split('\\n').slice(0, 4).join(' / '), history: sent.map(t => t.annotations), untouched: diskBefore === diskAfter, b, gWords: /words: 9/.test(gText), c, waited: waitDisk === diskBefore, flushed }; }""")
+        print('15zh. word count while editing:', json.dumps(r))
+        assert r['a'] == 'editor' and r['editorText'] == '--- / status: draft / words: 57 / ---' and r['history'] == [{'addToHistory': False}] and r['untouched'], r
+        assert r['b'] == 'file' and r['gWords'] and r['c'] == 'later' and r['waited'] and r['flushed'] == 60, r
+        # 15zi. TrackBear: one quiet sync a day, at the chosen time (or the next time Obsidian is open)
+        r = await ev("""async () => { const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear' }; const A = SGP.api;
+          const calls = []; const realSync = tb.sync.sync; tb.sync.sync = async (o) => { calls.push(o); return {}; }; const key = tb.settings.apiKey; tb.settings.apiKey = 'test';
+          const at = (s) => new Date(s); SGP.data.tbDaily = { on: true, time: '21:00', last: '2026-12-03' };
+          const due = [A.tbDailyDue(at('2026-12-04T20:59:00')), A.tbDailyDue(at('2026-12-04T21:00:00'))];
+          const r1 = await A.tbDailyTick(at('2026-12-04T21:05:00')); const r2 = await A.tbDailyTick(at('2026-12-04T22:00:00')); const last = SGP.data.tbDaily.last;
+          SGP.data.tbDaily.last = '2026-12-01'; const missed = A.tbDailyDue(at('2026-12-04T09:00:00'));
+          SGP.data.tbDaily = { on: false, time: '21:00', last: '' }; const off = A.tbDailyDue(at('2026-12-04T23:00:00'));
+          tb.sync.sync = realSync; tb.settings.apiKey = key; SGP.data.tbDaily = { on: true, time: '21:00', last: '' };
+          return { due, r1, r2, last, calls: calls.map(c => ({ quiet: c.quiet, only: c.only || null })), missed, off }; }""")
+        print('15zi. trackbear daily sync:', json.dumps(r))
+        assert r == {'due': [False, True], 'r1': True, 'r2': False, 'last': '2026-12-04', 'calls': [{'quiet': True, 'only': None}], 'missed': True, 'off': False}, r
+        # 15zk. TrackBear: a changed linked chapter is synced when Obsidian quits (Obsidian waits for the task)
+        r = await ev("""async () => { const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear' }; const A = SGP.api;
+          const calls = []; const realSync = tb.sync.sync; tb.sync.sync = async (o) => { calls.push(o.quiet); return {}; }; const key = tb.settings.apiKey; tb.settings.apiKey = 'test';
+          const f = await app.vault.create('Notes/TB close.md', '---\\ntrackbear: The Salt Orchard\\n---\\nx'); const g = await app.vault.create('Notes/TB plain.md', 'x'); await new Promise(r => setTimeout(r, 200));
+          const run = async () => { const tasks = []; app.workspace.trigger('quit', { add: (fn) => tasks.push(fn) }); for (const t of tasks) await t(); return tasks.length; };
+          A.tbNoteChange(g); const t0 = await run(); A.tbNoteChange(f); const dirty = A.tbDirty(); const t1 = await run(); const after = A.tbDirty(); const t2 = await run();
+          tb.sync.sync = realSync; tb.settings.apiKey = key; await app.vault.delete(f); await app.vault.delete(g);
+          return { t0, dirty, t1, after, t2, calls }; }""")
+        print('15zk. trackbear on close:', json.dumps(r))
+        assert r == {'t0': 0, 'dirty': True, 't1': 1, 'after': False, 't2': 0, 'calls': [True]}, r
+        # 15zj. Writing panel: Goals tab (book ring outside, today inside) and Sprint tab (timed sprints saved to the book, shown in Stats)
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const A = SGP.api;
+          const p = SGP.data.manuscript.projects.find(x => x.id === SGP.data.manuscript.activeId) || SGP.data.manuscript.projects[0];
+          const ch = app.vault.getMarkdownFiles().find(f => SGP.wordCache.has(f.path) && f.path.includes(p.folder || ''));
+          await app.workspace.getLeaf(false).openFile(ch); const v = await A.openWriting('goals'); await W(300);
+          const n0 = A.wrNumbers(p); const text = await app.vault.read(ch); const type = (k) => app.workspace.trigger('editor-change', { getValue: () => text + ' ' + 'word '.repeat(k) }, { file: ch });
+          type(120); await W(500); const n1 = A.wrNumbers(p); v.render();
+          const rings = [...v.contentEl.querySelectorAll('.wr-ring-fg')].map(c => c.getAttribute('class').replace('wr-ring-fg ', '') + ':' + c.getAttribute('r'));
+          const legend = v.contentEl.querySelector('.wr-legend').textContent; const big = v.contentEl.querySelector('.wr-big').textContent;
+          const shot = (id) => { const c = v.contentEl.cloneNode(true); c.id = id; Object.assign(c.style, { position: 'fixed', top: '0', left: id === 'wrsprint' ? '360px' : '0', width: '330px', zIndex: 99999, background: 'var(--background-secondary)' }); document.body.append(c); };
+          shot('wrgoals');
+          p.sprints = []; A.sprStart(15); const S = A.spr(); type(300); await W(500); S.before = 14 * 60000 + 30000; await W(100); SGP.data.manuscript.ui.writingTab = 'sprint'; v.render(); shot('wrsprint'); SGP.data.manuscript.ui.writingTab = 'goals';
+          S.before = 15 * 60000; await W(1300); const saved = (p.sprints || []).slice(-1)[0];
+          A.sprStart(0); type(340); await W(400); A.sprPause(); const paused = !A.spr().running; S.before = 30000; A.sprCancel(); const kept = p.sprints.length;
+          const tabs = [...v.contentEl.querySelectorAll('.wr-tab')].map(b => b.textContent + (b.classList.contains('is-on') ? '*' : ''));
+          return { today: n1.today - n0.today, rings, legend, big, saved: saved && { mins: saved.mins, planned: saved.planned, words: saved.words }, paused, kept, tabs, notice: (window.__notices || []).slice(-1)[0] }; }""")
+        await page.locator('#wrgoals').screenshot(path=f'{OUT}/15zj-goals.png'); await page.locator('#wrsprint').screenshot(path=f'{OUT}/15zj-sprint.png')
+        await ev("() => { for (const id of ['wrgoals', 'wrsprint']) document.getElementById(id).remove(); SGP.api.WR.live.clear(); }")
+        print('15zj. writing panel:', json.dumps(r, ensure_ascii=False))
+        assert r['today'] == 120 and r['rings'] == ['is-book:100', 'is-day:82'] and 'daily word goal' in r['legend'] and 'word goal' in r['legend'], r
+        assert r['saved'] == {'mins': 15, 'planned': 15, 'words': 180} and r['paused'] and r['kept'] == 1 and r['tabs'] == ['Goals*', 'Sprint'] and 'Sprint done: 15 min, +180 words' in str(r['notice']), r
+        # the sprint shows in Draftsmith › Stats
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); SGP.data.manuscript.ui.tab = 'stats'; SGP.data.manuscript.ui.statsRange = '30'; await SGP.openDraftsmith(); await W(600);
+          const card = [...document.querySelectorAll('.ds-scard')].find(c => c.querySelector('h3') && c.querySelector('h3').textContent === 'Writing sprints');
+          if (card) { const c = card.cloneNode(true); c.id = 'spstat'; Object.assign(c.style, { position: 'fixed', top: '0', left: '0', width: '420px', zIndex: 99999 }); document.body.append(c); }
+          return card ? [...card.querySelectorAll('.ds-facts > div')].map(d => d.textContent) : null; }""")
+        await page.locator('#spstat').screenshot(path=f'{OUT}/15zj-stats.png'); await ev("() => document.getElementById('spstat').remove()")
+        print('15zj. sprint stats:', json.dumps(r))
+        assert r and 'Sprints1' in r and 'Words in sprints+180' in r and 'Average pace720 words/hour' in r, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

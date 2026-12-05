@@ -86,6 +86,7 @@ function renderManuscript(view, p, body) {
   }
   if (isPhone()) { phoneChapterCards(view, p, body, chs); return; }
   const K = DSS().keys; const sk = statusKey();
+  const parts = chapterParts(p, chs); const pk = partsKey(p); if (pk) put(body, pk);
   const tbl = el('table', { class: 'ds-table ds-chtable' }, el('thead', {}, el('tr', {}, ['', '#', 'Chapter', 'Type', 'Draft', 'Status', 'Words', 'POV', 'Plot Weaver', ''].map((x) => el('th', {}, x)))));
   let dragFrom = null;
   const tb = el('tbody'); put(tbl, tb);
@@ -98,7 +99,7 @@ function renderManuscript(view, p, body) {
     kind.addEventListener('change', () => setChapterKind(p, c, kind.value));
     const tr = el('tr', { class: 'ds-drag-row is-' + c.kind, draggable: 'true' },
       el('td', { class: 'ds-grip', title: 'Drag to reorder' }, '⋮⋮'),
-      el('td', { class: 'ds-num' }, c.kind === 'chapter' ? String(c.num) : el('span', { class: 'ds-kindlabel', title: c.label }, KIND_SHORT[c.kind])),
+      el('td', { class: 'ds-num' }, parts.size ? partMark(novel, parts.get(c.file.path)) : null, c.kind === 'chapter' ? String(c.num) : el('span', { class: 'ds-kindlabel', title: c.label }, KIND_SHORT[c.kind])),
       el('td', {}, el('a', { class: 'ds-link', onclick: () => openFile(c.file) }, c.title)),
       el('td', {}, kind),
       el('td', {}, pill('D' + c.draft, 'is-draft'), el('a', { class: 'ds-mini', title: 'Save this version and start the next chapter draft', onclick: async () => { await bumpChapterDraft(p, c); } }, '+')),

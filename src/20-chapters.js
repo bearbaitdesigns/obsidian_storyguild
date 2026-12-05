@@ -137,6 +137,7 @@ async function reorderChapters(p, list) {
     if (n.chapters.map((s) => s.id).join() !== before && HOST.plot) HOST.plot._sgCommit();
   }
   await renumberChapters(list);
+  try { renumberSoon(); } catch (e) { console.error(e); }
   SG.refreshDraftsmithSoon();
 }
 /** Change a chapter's type (chapter/prologue/interlude/epilogue); also on its Plot Weaver section. */

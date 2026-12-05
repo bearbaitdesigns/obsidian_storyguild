@@ -1033,6 +1033,48 @@ async def main():
         await page.locator('#spstat').screenshot(path=f'{OUT}/15zj-stats.png'); await ev("() => document.getElementById('spstat').remove()")
         print('15zj. sprint stats:', json.dumps(r))
         assert r and 'Sprints1' in r and 'Words in sprints+180' in r and 'Average pace720 words/hour' in r, r
+        # 15zl. renumbering: a column added between Chapter 1 and Chapter 2 becomes Chapter 2; titles, chapter notes and order follow
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const A = SGP.api; const pw = SGP.sections.plot;
+          const T = A.titleNumber; const fmt = [T('Chapter 6', 'chapter').put(7), T('Chapter Six: The Fall', 'chapter').put(7), T('CHAPTER TWENTY-ONE', 'chapter').put(22), T('06 - Saltglass', 'chapter').put(7), T('Ch. 9 – Up', 'chapter').put(10), T('Chapter IV', 'chapter').put(5), T('Part One', 'part').put(2), T('Interlude 2', 'interlude').put(3), T('The Fall', 'chapter'), T('1984 Revisited', 'chapter') && T('1984 Revisited', 'chapter').value];
+          const N = { id: 'rnN', title: 'Renum Test', chapters: [{ id: 'r1', title: 'Chapter 1 - Dawn', kind: 'chapter' }, { id: 'rp1', title: 'Part One', kind: 'part', color: '#d97a3f' }, { id: 'r2', title: 'Chapter 2 - Noon', kind: 'chapter' }, { id: 'rp2', title: 'Part Two', kind: 'part', color: '#3fb6b2' }, { id: 'r3', title: 'Chapter Three: Dusk', kind: 'chapter' }],
+            plotlines: [{ id: 'pl', name: 'Main', color: '#888888' }], beats: [{ id: 'k1', title: 'x', plotlineId: 'pl', chapterId: 'r2', status: 'active', order: 0, influences: [], povId: 'v1' }], povs: [{ id: 'v1', name: 'Mara', color: '#e0a030' }] };
+          pw.data.novels.push(N); const P = A.makeProject('Renum Test'); P.pwNovelId = 'rnN'; P.targetWords = 1000; SGP.data.manuscript.projects.push(P); pw._sgCommit(); await W(100);
+          const folder = P.folder + '/Chapters'; const mk = async (name, sec, order) => app.vault.create(`${folder}/${name}.md`, `---\\nplotweaver-chapter: ${sec}\\nchapter: ${order}\\nwords: 10\\n---\\ntext`);
+          await mk('01 - Dawn', 'r1', 1); await mk('Chapter 2 - Noon', 'r2', 2); await mk('Chapter Three - Dusk', 'r3', 3); await W(300);
+          pw.commit(); await W(100);
+          // a new column between Chapter 1 and Chapter 2 (inside Part One), titled by Plot Weaver's default
+          N.chapters.splice(2, 0, { id: 'rN', title: 'Chapter 4', kind: 'chapter' }); pw.commit(); await W(2200);
+          const titles = N.chapters.map(s => s.title); const notes = A.listChapters ? null : null;
+          const files = app.vault.getMarkdownFiles().filter(f => f.path.startsWith(folder + '/')).map(f => [f.basename, app.metadataCache.getFileCache(f).frontmatter.chapter]).sort((a, b) => a[1] - b[1]);
+          const parts = [...A.chapterParts(P)].map(([k, v]) => k.split('/').pop().replace('.md', '') + ':' + (v ? v.title : '-'));
+          return { fmt, titles, files, parts, notice: (window.__notices || []).slice(-1)[0], P: P.id }; }""")
+        print('15zl. renumber:', json.dumps(r, ensure_ascii=False))
+        assert r['fmt'] == ['Chapter 7', 'Chapter Seven: The Fall', 'CHAPTER TWENTY-TWO', '07 - Saltglass', 'Ch. 10 – Up', 'Chapter V', 'Part Two', 'Interlude 3', None, None], r
+        assert r['titles'] == ['Chapter 1 - Dawn', 'Part One', 'Chapter 2', 'Chapter 3 - Noon', 'Part Two', 'Chapter Four: Dusk'], r
+        assert [f[0] for f in r['files']] == ['01 - Dawn', 'Chapter 2', 'Chapter 3 - Noon', 'Chapter Four - Dusk'] and [f[1] for f in r['files']] == [1, 2, 3, 4], r
+        assert r['parts'] == ['01 - Dawn:-', 'Chapter 2:Part One', 'Chapter 3 - Noon:Part One', 'Chapter Four - Dusk:Part Two'] or sorted(r['parts']) == sorted(['01 - Dawn:-', 'Chapter 2:Part One', 'Chapter 3 - Noon:Part One', 'Chapter Four - Dusk:Part Two']), r
+        # Parts in the Manuscript (marks + key) and in Stats
+        r = await ev("""async (pid) => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const M = SGP.data.manuscript; const was = M.activeId; M.activeId = pid;
+          M.ui.tab = 'manuscript'; await SGP.openDraftsmith(); await W(500); const root = document.querySelector('.ds-root');
+          const key = [...root.querySelectorAll('.ds-parts-key .ds-part-chip')].map(x => x.textContent); const marks = [...root.querySelectorAll('.ds-chtable tbody tr')].map(tr => { const m = tr.querySelector('.ds-part-mark'); return m ? (m.getAttribute('title') || '-') : 'none'; });
+          M.ui.tab = 'stats'; SGP.refreshDraftsmith(); await W(500);
+          const card = [...document.querySelectorAll('.ds-scard')].find(c => c.querySelector('h3') && c.querySelector('h3').textContent === 'Parts');
+          const rows = card ? [...card.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent.trim())) : null;
+          if (card) { const c = card.cloneNode(true); c.id = 'partsshot'; Object.assign(c.style, { position: 'fixed', top: '0', left: '0', width: '640px', zIndex: 99999 }); document.body.append(c); }
+          return { key, marks, rows }; }""", r['P'])
+        await page.locator('#partsshot').screenshot(path=f'{OUT}/15zl-parts-stats.png'); await ev("() => document.getElementById('partsshot').remove()")
+        M_ui = await ev("""async () => { SGP.data.manuscript.ui.tab = 'manuscript'; SGP.refreshDraftsmith(); await new Promise(r => setTimeout(r, 400)); const t = document.querySelector('.ds-root .ds-chtable'); const k = document.querySelector('.ds-root .ds-parts-key');
+          const box = document.createElement('div'); box.id = 'msshot'; Object.assign(box.style, { position: 'fixed', top: '0', left: '0', width: '900px', zIndex: 99999, background: 'var(--background-primary)', padding: '10px' }); box.append(k.cloneNode(true), t.cloneNode(true)); document.body.append(box); }""")
+        await page.locator('#msshot').screenshot(path=f'{OUT}/15zl-manuscript.png')
+        await ev("""async () => { document.getElementById('msshot').remove(); const M = SGP.data.manuscript; const P = M.projects.find(p => p.title === 'Renum Test'); M.projects = M.projects.filter(p => p !== P); M.activeId = M.projects[0].id;
+          SGP.sections.plot.data.novels = SGP.sections.plot.data.novels.filter(n => n.id !== 'rnN'); SGP.sections.plot._sgCommit(); for (const f of app.vault.getMarkdownFiles().filter(f => f.path.startsWith(P.folder + '/'))) await app.vault.delete(f); }""")
+        print('15zl. parts:', json.dumps(r, ensure_ascii=False))
+        assert r['key'] == ['Part One', 'Part Two'] and r['marks'] == ['-', 'Part One', 'Part One', 'Part Two'], r
+        assert r['rows'] and [x[:2] for x in r['rows']] == [['Part One', '2'], ['Part Two', '1'], ['Outside Parts', '1']] and 'Mara 1' in r['rows'][0][4] and r['rows'][0][2] == '1', r
+        # speed recorder: a short recording produces a report
+        rep = await ev("""async () => { const p = SGP.api.perfRecord(1); await new Promise(r => setTimeout(r, 300)); SGP.sections.plot.commit(); await p; const m = __modals[__modals.length - 1]; const t = m.contentEl.querySelector('pre').textContent; m.close(); return t; }""")
+        print(rep)
+        assert 'speed report' in rep and 'Plot Weaver commit' in rep and 'Plot Weaver board redraw' in rep
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

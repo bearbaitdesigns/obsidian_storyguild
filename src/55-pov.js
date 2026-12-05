@@ -201,8 +201,12 @@ function povFromChapter(f) {
 }
 /** Plot Weaver changed: chapters follow their cards; a new alias POV is ticked on its sheet */
 let _pwPovSig = null;
+let _cardPovSig = null;
 function povFromPlot() {
-  fillChapterPovsSoon();
+  // chapters follow their cards' POVs: only worth doing when a card's chapter or POV changed
+  const p = activeProject(); const n = p && linkedNovel(p);
+  const cardSig = n ? (n.beats || []).map((b) => `${b.chapterId || ''}:${b.povId || ''}:${b.status || ''}`).join('|') + '#' + (n.povs || []).map((v) => v.id + v.name).join('|') : '';
+  if (cardSig !== _cardPovSig) { _cardPovSig = cardSig; fillChapterPovsSoon(); }
   if (!HOST.world) return; const names = plotNovels().flatMap((n) => (n.povs || []).map((v) => v.name)).filter(Boolean); const sig = names.join('|'); if (sig === _pwPovSig) return;
   const fresh = _pwPovSig === null; _pwPovSig = sig; if (fresh) return; // the first look only records what is there
   for (const nm of names) { const ch = characterByName(nm); if (ch && canonAlias(ch, nm) && !isPovName(ch, nm)) setPovName(ch, nm, true, { quiet: true, noPlot: true }); }

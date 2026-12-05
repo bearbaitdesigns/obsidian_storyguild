@@ -17,7 +17,7 @@ class StoryguildPlugin extends Plugin {
     applyPhoneClass(); if (isPhone()) tapToHideTips(); startCollapsibles();
 
     /** A small public API (also used by the tests). */
-    this.api = { migrateWordsProperty, tbNoteChange, tbSyncNow, tbDirty: () => _tbDirty, openWriting, wrNumbers, spr: () => SPR, sprStart, sprPause, sprResume, sprFinish, sprCancel, WR, tbDailyDue, tbDailyTick, writeWordCount, flushPendingWords, setWordsInEditor, picPlan, picUnused, picApply, picKeepNote, picFolderFor, picUploadPath, sbLayoutReport, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
+    this.api = { migrateWordsProperty, makeProject, perfRecord, perfReport, PERF, renumberBook, renumberSections, titleNumber, renumberNow, chapterParts, tbNoteChange, tbSyncNow, tbDirty: () => _tbDirty, openWriting, wrNumbers, spr: () => SPR, sprStart, sprPause, sprResume, sprFinish, sprCancel, WR, tbDailyDue, tbDailyTick, writeWordCount, flushPendingWords, setWordsInEditor, picPlan, picUnused, picApply, picKeepNote, picFolderFor, picUploadPath, sbLayoutReport, createChapter: (title, extra) => createChapter(ensureProject(), title, extra), trackbearProperty, adoptTrackBear, sbAdoptOldPanels, openStorySidebar, importChapters: (files, opts) => importChapters(ensureProject(), files, opts), activeBook: () => activeProject(), books: () => DS().projects, series: () => allSeries(), createBook, createSeries, addToSeries, removeFromSeries, setActiveProject, openLibrary, newBookModal, newSeriesModal, povCharacters: () => povCharacterNames(), setCharacterPov, syncPovCharacters, applyChapterPov, migrateCharacterAliases, cleanupPovTags, migratePantheonGods, relBackfill, speak: speakText, testSay: testSayVoice, vgParse, vgFinish, vgLetters, vgSpell, vgParseRules, repairConlangPlaceholders };
     this.api.diagramFromMermaid = diagramFromMermaid; this.api.editDiagram = editDiagram; this.api.translateSelection = translateSelection; this.api.exportGuide = exportLanguageGuide; this.api.conlangs = conlangs;
     this.registerView(VIEW_DS, (leaf) => new DraftsmithView(leaf));
     this.registerView(VIEW_QN, (leaf) => new SbOldPanelView(leaf, VIEW_QN));
@@ -27,6 +27,7 @@ class StoryguildPlugin extends Plugin {
     this.addRibbonIcon('pen-line', 'Writing: goals and writing sprints', () => openWriting());
     wrInstall(this);
     tbCloseInstall(this);
+    perfInstall(this);
     installWordwrightDraftsmith(this);
     this.addRibbonIcon('feather', 'Open Draftsmith', () => this.openDraftsmith());
     const cmd = (id, name, fn) => this.addCommand({ id, name, callback: fn });
@@ -39,6 +40,8 @@ class StoryguildPlugin extends Plugin {
     cmd('open-writing', 'Open the Writing panel (goals and writing sprints)', () => openWriting());
     cmd('sprint-start-pause', 'Writing sprint: start, pause or resume', () => (!SPR.on ? sprStart() : SPR.running ? sprPause() : sprResume()));
     cmd('sprint-finish', 'Writing sprint: finish and save', () => sprFinish(false));
+    cmd('record-speed', 'Record Storyguild speed for 30 seconds (for troubleshooting)', () => perfRecord(30));
+    cmd('renumber-chapters', 'Renumber chapters to match the board (titles and chapter notes)', () => renumberNow());
     cmd('sidebar-layout-report', 'Copy a Story sidebar layout report (for troubleshooting)', () => sbLayoutReport());
     cmd('open-outline', 'Open the book outline in the story sidebar', () => openStorySidebar('outline'));
     cmd('open-chapter-guide', 'Open chapter guide (Plot Weaver summary and Plan notes for this chapter)', () => openChapterGuide());
@@ -118,6 +121,7 @@ class StoryguildPlugin extends Plugin {
       if (sub) {
         HOST.plot = sub; sub._sgCommit = sub.commit.bind(sub);
         sub.commit = () => { sub._sgCommit(); try { onPlotCommit(); } catch (e) { console.error(e); } };
+        try { renumberSoon(); } catch (e) { console.error(e); } // records the board's current order
         const addNovel = sub.addNovel.bind(sub); sub.addNovel = (n) => { addNovel(n); try { adoptPlotNovel(n); } catch (e) { console.error(e); } };
         const delNovel = sub.deleteNovel.bind(sub); sub.deleteNovel = (id) => { delNovel(id); for (const p of DS().projects) if (p.pwNovelId === id) p.pwNovelId = ''; SG.saveSoon(); SG.refreshDraftsmith(); };
         this._pwActive = sub.data.activeNovelId;

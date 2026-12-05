@@ -82,12 +82,13 @@ function statusChip(c) {
 function phoneChapterCards(view, p, body, chs) {
   const reorder = !!view.state.reorder;
   const move = async (i, j) => { if (j < 0 || j >= chs.length) return; const a = chs.slice(); [a[i], a[j]] = [a[j], a[i]]; view.state.lift = a[j].file.path; await reorderChapters(p, a); setTimeout(() => view.render(), 350); };
+  const parts = chapterParts(p, chs); const pk = partsKey(p); if (pk) put(body, pk);
   const list = el('div', { class: 'sg-chlist' }); put(body, list);
   chs.forEach((c, i) => {
     const cards = cardsForChapter(p, c); const pov = c.pov || [...new Set(cards.map((x) => x.pov && x.pov.name).filter(Boolean))].join(', ');
     const num = c.kind === 'chapter' ? String(c.num) : KIND_SHORT[c.kind];
     put(list, el('div', { class: 'ds-chcard is-' + c.kind + (view.state.lift === c.file.path ? ' is-lift' : ''), onclick: reorder ? null : () => new ChapterSheet(view, p, c).open() },
-      el('div', { class: 'ds-chnum' + (c.kind === 'chapter' ? '' : ' is-kind') }, num),
+      el('div', { class: 'ds-chnum' + (c.kind === 'chapter' ? '' : ' is-kind'), style: parts.get(c.file.path) ? { boxShadow: `inset 3px 0 0 ${partColor(linkedNovel(p), parts.get(c.file.path))}` } : {} , title: parts.get(c.file.path) ? parts.get(c.file.path).title : '' }, num),
       el('div', { class: 'ds-chmain' }, el('b', {}, c.title),
         el('div', { class: 'ds-chmeta' }, statusChip(c), isIdea(c) ? el('span', {}, 'idea · not linked') : pill('D' + c.draft, 'is-draft'), pov ? el('span', {}, pov) : null)),
       reorder ? el('div', { class: 'ds-mv' }, el('button', { 'aria-label': 'Move up', disabled: i === 0, onclick: (e) => { e.stopPropagation(); move(i, i - 1); } }, '↑'), el('button', { 'aria-label': 'Move down', disabled: i === chs.length - 1, onclick: (e) => { e.stopPropagation(); move(i, i + 1); } }, '↓'))

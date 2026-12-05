@@ -224,6 +224,9 @@ function renderStats(view, p, body) {
     const bestDay = rows.reduce((a, x) => (x.value > a.value ? x : a));
     put(grid, cardBox('Words by weekday', `average for the ${rangeLabel.toLowerCase()}${bestDay.value ? ` · best: ${bestDay.label}` : ''}`, hbars(rows, { L: 48, rh: 24 })));
   }
+  /* Plot Weaver Parts */
+  { const pc = partsStatsCard(view, p, chs); if (pc) put(grid, pc); }
+
   /* writing sprints (from the Writing panel) */
   {
     const from = range === 'all' ? '' : r.length ? r[0].date : today();

@@ -63,6 +63,7 @@ function onPlotCommit() {
   for (const p of DS().projects) { const n = linkedNovel(p); if (n && n.title && n.title !== p.title) { p.title = n.title; changed = true; } }
   if (changed) SG.saveSoon();
   try { povFromPlot(); } catch (e) { console.error(e); }
+  try { renumberSoon(); } catch (e) { console.error(e); }
   SG.refreshDraftsmithSoon();
 }
 

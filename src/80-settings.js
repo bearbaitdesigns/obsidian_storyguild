@@ -28,6 +28,13 @@ class StoryguildSettingTab extends PluginSettingTab {
     key('pov', 'POV property', 'Optional. Shown on the Manuscript tab.');
     key('pwChapter', 'Plot Weaver chapter property', 'Links a chapter note to a chapter on the Plot Weaver board.');
     key('project', 'Project property', 'Added to new chapter notes, linking them to the book.');
+    c.createEl('h3', { text: 'Chapter numbers' });
+    const rn = renumSet();
+    new Setting(c).setName('Renumber chapters when the board changes').setDesc('Add a column between Chapter 5 and Chapter 6 and it becomes Chapter 6; the old Chapter 6 becomes Chapter 7, and so on. Also when columns are moved or deleted, or chapters are reordered in Draftsmith. Only titles that carry a number change (“Chapter 6”, “Chapter Six: …”, “06 - …”); interludes and parts keep their own count.')
+      .addToggle((t) => t.setValue(!!rn.auto).onChange((v) => { rn.auto = v; save(); }));
+    new Setting(c).setName('Keep the manuscript in step').setDesc('Chapter notes are renamed to match (links to them are kept), and a new column gets a chapter note of its own, in its place in the manuscript.')
+      .addToggle((t) => t.setValue(!!rn.notes).onChange((v) => { rn.notes = v; save(); }))
+      .addButton((b) => b.setButtonText('Renumber now').onClick(() => renumberNow()));
     c.createEl('h3', { text: 'TrackBear' });
     const tbd = tbDailySet();
     new Setting(c).setName('Sync to TrackBear once a day').setDesc('At this time every chapter linked to a TrackBear project is synced, quietly: you only see a notice when words are logged. If Obsidian isn’t open then, it syncs the next time it is. Needs the TrackBear section and an API key.')

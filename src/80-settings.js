@@ -35,13 +35,6 @@ class StoryguildSettingTab extends PluginSettingTab {
     new Setting(c).setName('Keep the manuscript in step').setDesc('Chapter notes are renamed to match (links to them are kept), and a new column gets a chapter note of its own, in its place in the manuscript.')
       .addToggle((t) => t.setValue(!!rn.notes).onChange((v) => { rn.notes = v; save(); }))
       .addButton((b) => b.setButtonText('Renumber now').onClick(() => renumberNow()));
-    c.createEl('h3', { text: 'TrackBear' });
-    const tbd = tbDailySet();
-    new Setting(c).setName('Sync to TrackBear once a day').setDesc('At this time every chapter linked to a TrackBear project is synced, quietly: you only see a notice when words are logged. If Obsidian isn’t open then, it syncs the next time it is. Needs the TrackBear section and an API key.')
-      .addToggle((t) => t.setValue(!!tbd.on).onChange((v) => { tbd.on = v; save(); }))
-      .addText((t) => { t.inputEl.type = 'time'; t.setValue(tbd.time).onChange((v) => { if (/^\d{2}:\d{2}$/.test(v)) { tbd.time = v; save(); } }); });
-    new Setting(c).setName('Sync to TrackBear when Obsidian closes').setDesc('When you quit Obsidian, chapters linked to TrackBear that changed since the last sync are synced first (Obsidian waits a few seconds for it). On a phone this happens when Obsidian goes to the background.')
-      .addToggle((t) => t.setValue(!!tbd.onClose).onChange((v) => { tbd.onClose = v; save(); }));
     c.createEl('h3', { text: 'Worldkeeper pictures' });
     c.createEl('p', { cls: 'setting-item-description', text: 'Profile pictures, banners and gallery images of Worldkeeper notes, kept in one folder per note: Pictures/Characters/Alayne/… Pictures used by more than one note go into Pictures/Shared.' });
     const pic = picSet();

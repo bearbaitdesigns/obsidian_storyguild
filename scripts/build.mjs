@@ -297,6 +297,8 @@ wk = patch(wk, 'wk:enc-toc-fold', `h('div', { class: 'enc-toc-title' }, 'Content
 // uploads for a note go straight into its picture folder, named after it (Storyguild › Worldkeeper pictures)
 wk = patch(wk, 'wk:pic-upload', `const path = await app().fileManager.getAvailablePathForAttachment(f.name.replace(/\\s+/g, '-'), src ? src.path : '');`,
   `const path = (HOST.pictureUploadPath && (await HOST.pictureUploadPath(src, f.name))) || (await app().fileManager.getAvailablePathForAttachment(f.name.replace(/\\s+/g, '-'), src ? src.path : ''));`);
+// To-do: no drag handles (items keep their order; the grip column is gone)
+wk = patch(wk, 'wk:todo-nodrag', `draggable: own ? 'true' : 'false' }, h('span', { class: 'td-grip', title: own ? 'Drag to reorder' : '' }, own ? '⋮⋮' : ''), cb,`, `draggable: 'false' }, cb,`);
 // Expose a few helpers to the host.
 wk += `
 WorldkeeperPlugin.storyguild = { T: () => T(), WW, conlangs: () => S.files().filter(isConlang), readTab: (f, h) => readTab(f, h), writeTab: (f, h, t) => writeTab(f, h, t), readTodos, writeTodos, pwLoad, mergeSettings, DEFAULT_SETTINGS, MS_STANDARD, S, wayfinder: { M, loadMapImage, exportCanvas, mapFolder }, wordwright: { WW, isConlang, translate: wwTranslate, translateAndSave: wwTranslateAndSave, guide: wwGuide, sections: WW_SECTIONS, glyphImages: glImagesFor, sets: GLS, setsFor: (n) => GLS.setsFor(n), encode: async (gf, t) => { if (await glEnsureCodes(gf, t)) await GLF.refresh(); return glEncode(glSetOf(gf), t); }, glyphName: glName, symbolsOf: (gf) => glSpec(gf).symbols, codeOf: (gf, key) => glEnsureCodes(gf).then(() => glCp(glSpec(gf), key)), newGlyphSet: () => newGlyphFlow(), fonts: GLF, blockImage: glBlockImage, pictures: (gf) => arr(S.fm(gf).pictures), traceFile: glTraceFile, splitSheet: glSplitSheet, uploadMany: glUploadMany, uploadSheet: glUploadSheet, autoPicture: (gf, t) => glAutoPicture(glSetOf(gf), t), fontBytes: (gf) => glFontBytes(glSetOf(gf), 'Test Glyphs'), signList: (gf) => { const set = glSetOf(gf); return set.inv.flatMap((g) => g.signs).filter((x) => !x.key.startsWith('m:')).map((x) => ({ key: x.key, label: x.label.split('  ')[0], meaning: x.meaning || (x.label.split('  ')[1] || ''), el: (px) => glSignSvg(set, x.key, px) })); } } };
@@ -393,6 +395,36 @@ pw = patch(pw, 'pw:words-only', `      settings: Object.assign({}, DEFAULT_SETTI
 pw = patch(pw, 'pw:words-setting', `    new Setting(c).setName('Word count property').setDesc('The property that holds the word count. List several, separated by commas; the first one found is used.')
       .addText(t => t.setPlaceholder('words').setValue(s.wordsField).onChange(v => { s.wordsField = v.trim(); this.plugin.commit(); }));`, `    new Setting(c).setName('Word count property').setDesc('Storyguild keeps every word count in the “words” property, so Draftsmith, Plot Weaver and Worldkeeper always agree.')
       .addText(t => { t.setValue('words'); t.inputEl.disabled = true; });`);
+// Speed: while dragging a card, measure a column's cards once (not on every dragover, which fires every ~50 ms even
+// when the mouse is still), and only move the drop marker when its place changes. Each re-measure after a DOM change
+// forced a layout of the whole board (about 100 ms on a big board with a theme), so dragging froze Obsidian.
+pw = patch(pw, 'pw:drag-fast-over', `      listEl.addClass('pw-drop-target');
+      this.placeIndicator(listEl, sel, this.findBefore(listEl, sel, e.clientY));
+    });`, `      if (!listEl.hasClass('pw-drop-target')) listEl.addClass('pw-drop-target');
+      if (this._dragLast && this._dragLast.list === listEl && this._dragLast.y === e.clientY) return; // the mouse hasn't moved
+      this._dragLast = { list: listEl, y: e.clientY };
+      const before = this.findBeforeFast(listEl, sel, e.clientY);
+      const ind = this.indicator;
+      if (ind && ind.parentElement === listEl && (before ? ind.nextElementSibling === before : !this.dropItems(listEl, sel).some(x => x.compareDocumentPosition(ind) & Node.DOCUMENT_POSITION_PRECEDING))) return; // already there
+      this.placeIndicator(listEl, sel, before);
+    });`);
+pw = patch(pw, 'pw:drag-fast-find', `  findBefore(listEl, sel, y) {`, `  /** like findBefore, but measures each column's cards once per drag (relative to the column, so scrolling is fine) */
+  findBeforeFast(listEl, sel, y) {
+    this._dragRects = this._dragRects || new Map();
+    let m = this._dragRects.get(listEl);
+    const top = listEl.getBoundingClientRect().top;
+    if (!m) { m = this.dropItems(listEl, sel).map(el => { const r = el.getBoundingClientRect(); return { el, mid: r.top - top + r.height / 2 }; }); this._dragRects.set(listEl, m); }
+    for (const x of m) if (y - top < x.mid) return x.el;
+    return null;
+  }
+  findBefore(listEl, sel, y) {`);
+pw = patch(pw, 'pw:drag-fast-end', `  endDrag() {
+    this.drag = null;`, `  endDrag() {
+    this.drag = null; this._dragRects = null; this._dragLast = null;`);
+pw = patch(pw, 'pw:drag-fast-start', `      this.drag = { kind: 'beat', id: b.id, source: where === 'shelf' ? 'shelf' : 'board' };`, `      this.drag = { kind: 'beat', id: b.id, source: where === 'shelf' ? 'shelf' : 'board' }; this._dragRects = null; this._dragLast = null;`);
+pw = patch(pw, 'pw:drag-fast-leave', `      if (listEl.contains(e.relatedTarget)) return;
+      listEl.removeClass('pw-drop-target');`, `      if (listEl.contains(e.relatedTarget)) return;
+      listEl.removeClass('pw-drop-target'); this._dragLast = null;`);
 pw = patch(pw, 'pw:modes', `    if (this.ui.mode === 'outline') this.renderOutline(main, n);
     else this.renderBoard(main, n);
     if (this.ui.shelfCollapsed) this.renderShelfRail(body.createDiv('pw-shelf-rail'), n);
@@ -417,6 +449,13 @@ ${code}
 
 /* ------------------------------- TrackBear ------------------------------- */
 let tb = read('vendor', 'trackbear', 'main.js');
+// TrackBear syncing is one choice in its own settings tab (Storyguild runs it): manual, when Obsidian closes, or at a set time.
+// Its "every N minutes" timer is gone.
+tb = patch(tb, 'tb:sync-settings', `    new import_obsidian3.Setting(containerEl).setName("Auto-sync linked notes")`, `    if (HOST.tbSyncSettings) HOST.tbSyncSettings(containerEl, this.plugin);
+    if (false) new import_obsidian3.Setting(containerEl).setName("Auto-sync linked notes")`);
+tb = patch(tb, 'tb:no-timer', `    const mins = this.settings.autoSyncMinutes;
+    if (mins > 0) {`, `    const mins = 0;
+    if (mins > 0) {`);
 
 /* ------------------------------- host ----------------------------------- */
 const hostDir = join(root, 'src');

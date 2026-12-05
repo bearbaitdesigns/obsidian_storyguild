@@ -31,13 +31,14 @@ function perfHook() {
   W(SG, 'refreshDraftsmith', 'Draftsmith redraw'); W(SG, 'saveNow', 'Save settings');
   if (HOST.plot) { W(HOST.plot, 'refreshViews', 'Plot Weaver board redraw'); W(HOST.plot, '_sgCommit', 'Plot Weaver commit'); W(HOST.plot, 'saveData', 'Plot Weaver save'); }
   if (HOST.world) W(HOST.world, 'refreshSoon', 'Worldkeeper refresh request');
-  for (const l of app().workspace.getLeavesOfType('plot-weaver-board')) if (l.view) W(l.view, 'render', 'Plot Weaver board render');
+  for (const l of app().workspace.getLeavesOfType('plot-weaver-board')) if (l.view) { W(l.view, 'render', 'Plot Weaver board render'); W(l.view, 'drawArrows', 'Plot Weaver arrows'); W(l.view, 'findBeforeFast', 'Plot Weaver drag: find place'); W(l.view, 'placeIndicator', 'Plot Weaver drag: move marker'); W(l.view, 'findBefore', 'Plot Weaver drop: find place'); }
   for (const l of app().workspace.getLeavesOfType(VIEW_DS)) if (l.view) W(l.view, 'render', 'Draftsmith view render');
   for (const l of app().workspace.getLeavesOfType(VIEW_SB)) if (l.view) { W(l.view, 'show', 'Story sidebar'); for (const k of Object.values(l.view.kids || {})) W(k, 'render', 'Story sidebar tab render'); }
   for (const l of app().workspace.getLeavesOfType(VIEW_WR)) if (l.view) W(l.view, 'render', 'Writing panel render');
   // Worldkeeper views
-  for (const l of (app().workspace.getLeaves ? app().workspace.getLeaves() : [])) { const v = l.view; if (v && /^worldkeeper/.test(v.getViewType?.() || '') && typeof v.render === 'function') W(v, 'render', `Worldkeeper ${v.getViewType()} render`); }
+  for (const l of perfLeaves()) { const v = l.view; if (v && /^worldkeeper/.test(v.getViewType?.() || '') && typeof v.render === 'function') W(v, 'render', `Worldkeeper ${v.getViewType()} render`); }
 }
+function perfLeaves() { const out = []; try { app().workspace.iterateAllLeaves((l) => out.push(l)); } catch (e) { /* older API */ } return out; }
 async function perfRecord(seconds = 30) {
   if (PERF.on) { notice('Already recording.'); return; }
   perfHook(); Object.assign(PERF, { on: true, steps: new Map(), long: [], meta: 0, modify: 0, start: performance.now() });
@@ -55,7 +56,8 @@ function perfReport(seconds) {
   return [
     `Storyguild ${SG.manifest.version} speed report (${seconds} s) · Obsidian ${ob.apiVersion || '?'} · ${ob.Platform && ob.Platform.isMobile ? 'mobile' : 'desktop'}`,
     `Vault: ${notes} notes · book: ${p ? listChapters(p).length : 0} chapters · board: ${n ? (n.beats || []).length : 0} cards, ${n ? (n.chapters || []).length : 0} columns · sections: Worldkeeper ${ver('world')}, Plot Weaver ${ver('plot')}, TrackBear ${HOST.trackbear ? 'on' : 'off'}`,
-    `Open: ${[...new Set(app().workspace.getLeaves ? app().workspace.getLeaves().map((l) => l.view && l.view.getViewType && l.view.getViewType()).filter(Boolean) : [])].join(', ')}`,
+    `Open: ${[...new Set(perfLeaves().map((l) => l.view && l.view.getViewType && l.view.getViewType()).filter(Boolean))].join(', ')}`,
+    `Other plugins on: ${[...((app().plugins && app().plugins.enabledPlugins) || [])].filter((x) => x !== SG.manifest.id).join(', ') || 'none'}`,
     '',
     `Pauses (the app froze): ${L.length}, ${Math.round(tot)} ms in all${PERF.obs ? '' : ' (not measurable here)'}`,
     ...worst.map((x) => `  ${(x.at / 1000).toFixed(1)} s in: ${Math.round(x.ms)} ms`),

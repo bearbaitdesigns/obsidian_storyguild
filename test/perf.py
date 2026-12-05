@@ -41,6 +41,18 @@ async def main():
         await ev("""async () => { const m = __modals[0]; [...m.contentEl.querySelectorAll('button')].find(b => b.textContent === 'Import and switch').click(); await new Promise(r => setTimeout(r, 800)); }""")
         print('big book:', await ev(BIG))
         cdp = await page.context.new_cdp_session(page)
+        r = await ev("""async () => { const v = app.workspace.getLeavesOfType('plot-weaver-board')[0].view; const W = (ms) => new Promise(r => setTimeout(r, ms));
+          const cells = [...v.contentEl.querySelectorAll('.pw-cell')].filter(c => c.querySelectorAll('.pw-card').length >= 1); const cell = cells[3]; const card = cells[0].querySelector('.pw-card'); const id = card.dataset.id;
+          const dt = new DataTransfer(); card.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true })); await W(20);
+          let muts = 0; const mo = new MutationObserver((l) => { for (const m of l) for (const n of [...m.addedNodes]) if (n.classList && n.classList.contains('pw-drop-indicator')) muts++; }); mo.observe(v.contentEl, { childList: true, subtree: true });
+          const r = cell.querySelector('.pw-card').getBoundingClientRect(); const t0 = performance.now();
+          for (let i = 0; i < 40; i++) cell.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 5, clientY: i < 30 ? r.top + 2 : r.bottom + 40 }));
+          const ms = performance.now() - t0; await W(20); mo.disconnect();
+          cell.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 2 })); await W(300);
+          const n = SGP.sections.plot.data.novels.find(x => x.id === SGP.data.manuscript.projects[0].pwNovelId); const b = n.beats.find(x => x.id === id);
+          const cellIds = [...app.workspace.getLeavesOfType('plot-weaver-board')[0].view.contentEl.querySelectorAll('.pw-cell')].map(c => [...c.querySelectorAll('.pw-card')].map(x => x.dataset.id));
+          const at = cellIds.find(ids => ids.includes(id)); return { dragoverMs: Math.round(ms), markerMoves: muts, landedFirst: at && at[0] === id }; }""")
+        print('drag:', r)
         await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', {'interval': 200})
         await ev(MOVE)  # warm up
         await cdp.send('Profiler.start')

@@ -953,3 +953,8 @@ button.ds-plan-povchip { height: auto; padding: 3px 12px; cursor: pointer; box-s
 .ds-part-povs { display: flex; flex-wrap: wrap; gap: 4px; }
 .ds-part-pov { font-size: var(--font-ui-smaller); border: 1px solid var(--background-modifier-border); border-radius: 99px; padding: 0 7px; white-space: nowrap; }
 .sg-perf { max-height: 50vh; overflow: auto; font-size: var(--font-ui-smaller); background: var(--background-secondary); padding: 10px; border-radius: 6px; white-space: pre-wrap; user-select: text; }
+
+/* Plot Weaver speed: each card lays out and styles on its own, so a change to one doesn't re-lay the whole board */
+.pw-card { contain: layout style; }
+.wr-head { display: flex; flex-direction: column; }
+.wr-chline { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }

@@ -353,16 +353,21 @@ async function migrateWordsProperty(removeOld = false) {
   return { copied, removed };
 }
 
-/* ---------- TrackBear: one quiet sync a day ----------
-   At the time you choose (default 9 PM), every linked chapter is synced to TrackBear, so each day's words
-   are logged on that day. If Obsidian isn't open then, it syncs the next time it is (a missed day's words
-   are logged on that day instead). A notice shows only when words are logged or something goes wrong.
-   Settings in SG.data.tbDaily = { on, time: 'HH:MM', last: 'YYYY-MM-DD' }. */
-const TB_DAILY_DEF = { on: true, time: '21:00', last: '', onClose: true };
-function tbDailySet() { SG.data.tbDaily = Object.assign({}, TB_DAILY_DEF, SG.data.tbDaily || {}); return SG.data.tbDaily; }
-/** is a daily sync due now? (exported for tests) */
+/* ---------- TrackBear: when to sync ----------
+   One choice, set in TrackBear's own settings tab (Syncing):
+     manual  only when you press Sync now or run the command
+     close   when Obsidian closes (on a phone: when Obsidian goes to the background)
+     time    once a day at a set time (or the next time Obsidian is open, if it was closed then)
+   A notice shows only when words are logged or something goes wrong.
+   Settings in SG.data.tbSync = { mode, time: 'HH:MM', last: 'YYYY-MM-DD' }. */
+const TB_SYNC_DEF = { mode: 'close', time: '21:00', last: '' };
+function tbSyncSet() {
+  if (!SG.data.tbSync) { const old = SG.data.tbDaily; SG.data.tbSync = old ? { mode: old.onClose !== false ? 'close' : old.on ? 'time' : 'manual', time: old.time || '21:00', last: old.last || '' } : {}; }
+  SG.data.tbSync = Object.assign({}, TB_SYNC_DEF, SG.data.tbSync); return SG.data.tbSync;
+}
+/** is the daily sync due now? (exported for tests) */
 function tbDailyDue(now = new Date()) {
-  const st = tbDailySet(); if (!st.on) return false;
+  const st = tbSyncSet(); if (st.mode !== 'time') return false;
   const [hh, mm] = String(st.time || '21:00').split(':').map((x) => +x || 0); const at = new Date(now); at.setHours(hh, mm, 0, 0);
   const day = isoDay(now); if (st.last === day) return false;
   if (now >= at) return true; // today's time has passed
@@ -373,7 +378,7 @@ let _tbDailyBusy = false;
 async function tbDailyTick(now = new Date()) {
   const tb = HOST.trackbear; if (_tbDailyBusy || !tb || !tb.sync || !tb.settings || !tb.settings.apiKey || !tbDailyDue(now)) return false;
   _tbDailyBusy = true;
-  try { await tb.sync.sync({ quiet: true }); _tbDirty = false; const st = tbDailySet(); st.last = isoDay(now); SG.saveSoon(); return true; }
+  try { await tb.sync.sync({ quiet: true }); _tbDirty = false; const st = tbSyncSet(); st.last = isoDay(now); SG.saveSoon(); return true; }
   catch (e) { console.error('Storyguild → TrackBear daily sync', e); return false; }
   finally { _tbDailyBusy = false; }
 }
@@ -386,11 +391,26 @@ let _tbDirty = false;
 function tbLinked(f) { const tb = HOST.trackbear; if (!tb || !tb.settings) return false; const v = fmOf(f)[tb.settings.projectProperty || 'trackbear']; return v != null && String(v).trim() !== ''; }
 function tbNoteChange(f) { if (tbLinked(f)) _tbDirty = true; }
 async function tbSyncNow(reason) {
-  const tb = HOST.trackbear; const st = tbDailySet(); if (!_tbDirty || !st.onClose || !tb || !tb.sync || !tb.settings || !tb.settings.apiKey) return false;
+  const tb = HOST.trackbear; const st = tbSyncSet(); if (!_tbDirty || st.mode !== 'close' || !tb || !tb.sync || !tb.settings || !tb.settings.apiKey) return false;
   try { await Promise.race([tb.sync.sync({ quiet: true }), new Promise((r) => setTimeout(r, 10000))]); _tbDirty = false; return true; }
   catch (e) { console.error(`Storyguild → TrackBear (${reason})`, e); return false; }
 }
 function tbCloseInstall(plugin) {
   plugin.registerEvent(app().workspace.on('quit', (tasks) => { if (_tbDirty) tasks.add(() => tbSyncNow('closing')); }));
   if (ob.Platform && ob.Platform.isMobile) plugin.registerDomEvent(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') tbSyncNow('to the background'); });
+}
+
+/** the Syncing section of TrackBear's settings tab */
+function tbSyncSettings(containerEl, plugin) {
+  const st = tbSyncSet(); const save = () => SG.saveSoon();
+  containerEl.createEl('h3', { text: 'Syncing' });
+  let timeRow = null;
+  new ob.Setting(containerEl).setName('When to sync').setDesc('Sends the word counts of notes linked to a TrackBear project. You only see a notice when words are logged.')
+    .addDropdown((d) => d.addOption('manual', 'Manually (Sync now)').addOption('close', 'When Obsidian closes').addOption('time', 'Every day at a set time').setValue(st.mode)
+      .onChange((v) => { st.mode = v; save(); if (timeRow) timeRow.settingEl.style.display = v === 'time' ? '' : 'none'; }));
+  timeRow = new ob.Setting(containerEl).setName('Time').setDesc('If Obsidian isn’t open then, it syncs the next time it is.')
+    .addText((t) => { t.inputEl.type = 'time'; t.setValue(st.time).onChange((v) => { if (/^\d{2}:\d{2}$/.test(v)) { st.time = v; st.last = ''; save(); } }); });
+  timeRow.settingEl.style.display = st.mode === 'time' ? '' : 'none';
+  new ob.Setting(containerEl).setName('Sync now').setDesc('Push linked notes’ word counts to TrackBear right away (also the command “Sync word counts of linked notes”).')
+    .addButton((b) => b.setButtonText('Sync now').setCta().onClick(async () => { b.setDisabled(true); try { await plugin.sync.sync(); _tbDirty = false; } finally { b.setDisabled(false); } }));
 }

@@ -985,12 +985,12 @@ async def main():
         # 15zi. TrackBear: one quiet sync a day, at the chosen time (or the next time Obsidian is open)
         r = await ev("""async () => { const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear' }; const A = SGP.api;
           const calls = []; const realSync = tb.sync.sync; tb.sync.sync = async (o) => { calls.push(o); return {}; }; const key = tb.settings.apiKey; tb.settings.apiKey = 'test';
-          const at = (s) => new Date(s); SGP.data.tbDaily = { on: true, time: '21:00', last: '2026-12-03' };
+          const at = (s) => new Date(s); SGP.data.tbSync = { mode: 'time', time: '21:00', last: '2026-12-03' };
           const due = [A.tbDailyDue(at('2026-12-04T20:59:00')), A.tbDailyDue(at('2026-12-04T21:00:00'))];
-          const r1 = await A.tbDailyTick(at('2026-12-04T21:05:00')); const r2 = await A.tbDailyTick(at('2026-12-04T22:00:00')); const last = SGP.data.tbDaily.last;
-          SGP.data.tbDaily.last = '2026-12-01'; const missed = A.tbDailyDue(at('2026-12-04T09:00:00'));
-          SGP.data.tbDaily = { on: false, time: '21:00', last: '' }; const off = A.tbDailyDue(at('2026-12-04T23:00:00'));
-          tb.sync.sync = realSync; tb.settings.apiKey = key; SGP.data.tbDaily = { on: true, time: '21:00', last: '' };
+          const r1 = await A.tbDailyTick(at('2026-12-04T21:05:00')); const r2 = await A.tbDailyTick(at('2026-12-04T22:00:00')); const last = SGP.data.tbSync.last;
+          SGP.data.tbSync.last = '2026-12-01'; const missed = A.tbDailyDue(at('2026-12-04T09:00:00'));
+          SGP.data.tbSync = { mode: 'close', time: '21:00', last: '' }; const off = A.tbDailyDue(at('2026-12-04T23:00:00'));
+          tb.sync.sync = realSync; tb.settings.apiKey = key; SGP.data.tbSync = { mode: 'close', time: '21:00', last: '' };
           return { due, r1, r2, last, calls: calls.map(c => ({ quiet: c.quiet, only: c.only || null })), missed, off }; }""")
         print('15zi. trackbear daily sync:', json.dumps(r))
         assert r == {'due': [False, True], 'r1': True, 'r2': False, 'last': '2026-12-04', 'calls': [{'quiet': True, 'only': None}], 'missed': True, 'off': False}, r
@@ -998,12 +998,19 @@ async def main():
         r = await ev("""async () => { const tb = SGP.sections.trackbear; if (!tb) return { err: 'no trackbear' }; const A = SGP.api;
           const calls = []; const realSync = tb.sync.sync; tb.sync.sync = async (o) => { calls.push(o.quiet); return {}; }; const key = tb.settings.apiKey; tb.settings.apiKey = 'test';
           const f = await app.vault.create('Notes/TB close.md', '---\\ntrackbear: The Salt Orchard\\n---\\nx'); const g = await app.vault.create('Notes/TB plain.md', 'x'); await new Promise(r => setTimeout(r, 200));
+          SGP.data.tbSync = { mode: 'close', time: '21:00', last: '' };
           const run = async () => { const tasks = []; app.workspace.trigger('quit', { add: (fn) => tasks.push(fn) }); for (const t of tasks) await t(); return tasks.length; };
           A.tbNoteChange(g); const t0 = await run(); A.tbNoteChange(f); const dirty = A.tbDirty(); const t1 = await run(); const after = A.tbDirty(); const t2 = await run();
           tb.sync.sync = realSync; tb.settings.apiKey = key; await app.vault.delete(f); await app.vault.delete(g);
           return { t0, dirty, t1, after, t2, calls }; }""")
         print('15zk. trackbear on close:', json.dumps(r))
         assert r == {'t0': 0, 'dirty': True, 't1': 1, 'after': False, 't2': 0, 'calls': [True]}, r
+        # all TrackBear sync settings live in its own tab: one choice + Sync now; no timer
+        r = await ev("""async () => { const tab = app.setting.tabs.find(t => t.plugin === SGP.sections.trackbear);
+          if (!tab) return { err: 'no tab' }; tab.containerEl.empty(); tab.display(); const names = [...tab.containerEl.querySelectorAll('.setting-item-name')].map(x => x.textContent);
+          const dd = tab.containerEl.querySelector('select'); return { names, opts: dd ? [...dd.options].map(o => o.value) : null, sg: [...document.querySelectorAll('h3')].some(h => h.textContent === 'TrackBear') }; }""")
+        print('15zk. trackbear settings:', json.dumps(r))
+        assert 'When to sync' in r['names'] and 'Sync now' in r['names'] and 'Auto-sync linked notes' not in r['names'] and 'Time' in r['names'], r
         # 15zj. Writing panel: Goals tab (book ring outside, today inside) and Sprint tab (timed sprints saved to the book, shown in Stats)
         r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const A = SGP.api;
           const p = SGP.data.manuscript.projects.find(x => x.id === SGP.data.manuscript.activeId) || SGP.data.manuscript.projects[0];

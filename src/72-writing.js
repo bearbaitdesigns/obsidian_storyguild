@@ -18,7 +18,7 @@ const SPRINT_DEF = { length: 25, sound: true };
 function sprintSet() { SG.data.sprint = Object.assign({}, SPRINT_DEF, SG.data.sprint || {}); return SG.data.sprint; }
 
 /* ---------- live counts ---------- */
-const WR = { live: new Map(), session: new Map(), samples: new Map(), dayStart: {} };
+const WR = { live: new Map(), settled: new Map(), session: new Map(), samples: new Map(), dayStart: {} };
 function wrBook() { const f = app().workspace.getActiveFile(); return (f && DS().projects.find((p) => f.path.startsWith(chaptersFolder(p) + '/'))) || activeProject(); }
 /** the book's words right now, using the editor's text for chapters being typed in */
 function wrTotal(p) { return listChapters(p).filter((c) => !isIdea(c)).reduce((a, c) => a + (WR.live.has(c.file.path) ? WR.live.get(c.file.path) : c.words || 0), 0); }
@@ -45,6 +45,14 @@ function wrNumbers(p) {
   let need = null, daysLeft = null;
   if (p.deadline && goal) { const dl = parseDay(p.deadline); const t0 = new Date(); t0.setHours(12, 0, 0, 0); daysLeft = Math.max(0, Math.round((dl - t0) / 864e5)) + 1; const remainAtStart = Math.max(0, goal - (total - todayWords)); need = remainAtStart ? Math.ceil(remainAtStart / Math.max(1, daysLeft)) : 0; }
   return { total, today: todayWords, session, daily, goal, need, daysLeft, pace: wrPace(p), sprint: SPR.on && SPR.book === p.id ? total - SPR.startTotal : null };
+}
+
+/** a small line: the chapter you're in and its word count (from the editor, settled after a short pause) */
+function wrChapterLine(p) {
+  const f = app().workspace.getActiveFile(); if (!p || !f || !isChapterFile(f) || !f.path.startsWith(chaptersFolder(p) + '/')) return null;
+  const c = listChapters(p).find((x) => x.file.path === f.path); if (!c) return null;
+  const words = WR.settled.has(f.path) ? WR.settled.get(f.path) : c.words || 0;
+  return el('small', { class: 'wr-chline', title: 'Word count of the chapter you’re in, updated when you pause' }, `${c.label || c.title} · ${fmtN(words)} words`);
 }
 
 /* ---------- writing sprints ---------- */
@@ -113,7 +121,7 @@ class WritingView extends ItemView {
     const p = wrBook();
     put(root, el('div', { class: 'wr-tabs' }, ...WR_TABS.map(([k, l, tip]) => el('button', { class: 'wr-tab' + (this.tab === k ? ' is-on' : ''), title: tip, onclick: () => { DS().ui.writingTab = k; SG.saveSoon(); this.render(); } },
       l, k === 'sprint' && SPR.on ? el('span', { class: 'wr-tab-dot' + (SPR.running ? '' : ' is-paused') }) : null))));
-    put(root, el('div', { class: 'wr-head' }, el('small', {}, p ? p.title || 'My Novel' : 'No book yet')));
+    put(root, el('div', { class: 'wr-head' }, el('small', {}, p ? p.title || 'My Novel' : 'No book yet'), wrChapterLine(p)));
     if (!p) { put(root, el('div', { class: 'qn-empty' }, 'Make a book in Draftsmith to track your writing.')); return; }
     const n = wrNumbers(p);
     if (this.tab === 'sprint') this.renderSprint(root, p, n); else this.renderGoals(root, p, n);
@@ -195,6 +203,7 @@ function wrInstall(plugin) {
   plugin.registerEvent(app().workspace.on('editor-change', (editor, info) => {
     const f = info && info.file; if (!f || !isChapterFile(f)) return;
     clearTimeout(t.get(f.path)); t.set(f.path, setTimeout(() => { try { WR.live.set(f.path, countWords(editor.getValue())); } catch (e) { console.error(e); } }, 250));
+    clearTimeout(t.get('settle:' + f.path)); t.set('settle:' + f.path, setTimeout(() => { try { WR.settled.set(f.path, countWords(editor.getValue())); for (const l of app().workspace.getLeavesOfType(VIEW_WR)) { const el0 = l.view && l.view.contentEl.querySelector('.wr-chline'); if (el0) { const p = wrBook(); const nl = wrChapterLine(p); if (nl) el0.replaceWith(nl); } } } catch (e) { console.error(e); } }, 1200));
   }));
   // once the file is saved and recounted, the saved count takes over again
   plugin.registerEvent(app().vault.on('modify', (f) => { if (WR.live.has(f.path)) setTimeout(() => { if (SG.wordCache.get(f.path) === WR.live.get(f.path)) WR.live.delete(f.path); }, 2500); }));

@@ -10,6 +10,8 @@
   EP.createEl = function (t, o, cb) { const e = mk(t, o, this); if (cb) cb(e); return e; };
   EP.createDiv = function (o, cb) { return this.createEl('div', o, cb); };
   EP.createSpan = function (o, cb) { return this.createEl('span', o, cb); };
+  const FP = DocumentFragment.prototype; FP.createEl = EP.createEl; FP.createDiv = EP.createDiv; FP.createSpan = EP.createSpan; FP.appendText = function (t) { this.appendChild(document.createTextNode(t)); }; if (!EP.appendText) EP.appendText = FP.appendText;
+  window.createFragment = (cb) => { const f = document.createDocumentFragment(); if (cb) cb(f); return f; };
   EP.empty = function () { while (this.firstChild) this.removeChild(this.firstChild); };
   EP.addClass = function (...c) { this.classList.add(...c.flatMap((x) => String(x).split(' ')).filter(Boolean)); };
   EP.addClasses = function (c) { this.addClass(...c); };

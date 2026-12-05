@@ -275,6 +275,10 @@ function renderStats(view, p, body) {
       ['Chapters', `${chs.filter((c) => c.kind === 'chapter').length}${kinds.length ? ' + ' + [...new Set(kinds)].join(' & ') : ''}`], ['Ideas', String(listChapters(p).filter(isIdea).length)]];
     put(grid, cardBox('At a glance', null, el('div', { class: 'ds-facts' }, facts.map(([k, v]) => el('div', {}, el('span', {}, k), el('b', {}, v))))));
   }
+  // the order the cards are shown in (anything not listed keeps its place at the end)
+  const ORDER = ['At a glance', 'Drafts', 'Writing sprints', 'Readers', 'Words written per day', 'Manuscript growth', 'Writing calendar', 'Parts', 'Words by chapter', 'Words by POV', 'Words by weekday'];
+  const rank = (c) => { const h = c.querySelector('.ds-sch h3'); const i = h ? ORDER.indexOf(h.textContent) : -1; return i < 0 ? ORDER.length : i; };
+  [...grid.children].map((c, i) => ({ c, i, r: rank(c) })).sort((a, b) => a.r - b.r || a.i - b.i).forEach(({ c }) => grid.append(c));
 }
 
 /* ---------- one source: the current Draftsmith book feeds Worldkeeper's Home and Plot Weaver ---------- */

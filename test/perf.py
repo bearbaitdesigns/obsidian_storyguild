@@ -53,6 +53,15 @@ async def main():
           const cellIds = [...app.workspace.getLeavesOfType('plot-weaver-board')[0].view.contentEl.querySelectorAll('.pw-cell')].map(c => [...c.querySelectorAll('.pw-card')].map(x => x.dataset.id));
           const at = cellIds.find(ids => ids.includes(id)); return { dragoverMs: Math.round(ms), markerMoves: muts, landedFirst: at && at[0] === id }; }""")
         print('drag:', r)
+        r = await ev("""async () => { const v = app.workspace.getLeavesOfType('plot-weaver-board')[0].view; const n = v.novel; const W = (ms) => new Promise(r => setTimeout(r, ms));
+          for (let i = 0; i < 30; i++) n.beats[i].influences.push({ to: n.beats[i + 40].id, note: i % 3 ? '' : 'leads to ' + i });
+          v.ui.showArrows = true; v.render(); await W(300); const t0 = performance.now(); v.drawArrows(); const ms = performance.now() - t0;
+          const arrows = v.svgEl.querySelectorAll('.pw-arrow').length, bgs = v.svgEl.querySelectorAll('.pw-arrow-label-bg').length;
+          // each arrow's start dot sits on its card's edge
+          const g = v.svgEl.querySelector('.pw-arrow'); const from = v.cardEls.get(g.dataset.from).getBoundingClientRect(); const gr = v.gridEl.getBoundingClientRect(); const cx = +g.querySelector('.pw-arrow-origin').getAttribute('cx') + gr.left;
+          const onEdge = Math.abs(cx - from.right) < 1.5 || Math.abs(cx - from.left) < 1.5;
+          for (let i = 0; i < 30; i++) n.beats[i].influences = []; return { arrows, bgs, ms: Math.round(ms), onEdge }; }""")
+        print('arrows:', r)
         await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', {'interval': 200})
         await ev(MOVE)  # warm up
         await cdp.send('Profiler.start')

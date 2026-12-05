@@ -1082,6 +1082,31 @@ async def main():
         rep = await ev("""async () => { const p = SGP.api.perfRecord(1); await new Promise(r => setTimeout(r, 300)); SGP.sections.plot.commit(); await p; const m = __modals[__modals.length - 1]; const t = m.contentEl.querySelector('pre').textContent; m.close(); return t; }""")
         print(rep)
         assert 'speed report' in rep and 'Plot Weaver commit' in rep and 'Plot Weaver board redraw' in rep
+        # 15zm. species: link existing characters from the species page (and unlink); the species shows in the character's header
+        r = await ev("""async () => { const W = (ms) => new Promise(r => setTimeout(r, ms)); const WK = WorldkeeperModule.storyguild; const S = WK.S; const T = WK.T();
+          const sp = await app.vault.create('World/Peoples/Sylvari.md', '---\\ntype: species\\n---\\n```worldkeeper\\n```\\n'); const c = await app.vault.create('Story/Characters/Wren Test.md', '---\\ntype: character\\nspecies: "[[Humans|the humans]]"\\n---\\n```worldkeeper\\n```\\n'); await W(300);
+          const sheet = async (path) => { document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove()); const wrap = document.createElement('div'); wrap.className = 'workspace-leaf-content sg-sheet-test'; const inner = wrap.appendChild(document.createElement('div')); document.getElementById('workspace').append(wrap);
+            await app.codeblocks['worldkeeper']('', inner, { sourcePath: path, addChild(c) { c.load(); }, getSectionInfo() { return null; } }); await W(500); return wrap; };
+          const indiv = async () => { const w = await sheet(sp.path); const t = [...w.querySelectorAll('.cs-tab')].find(x => /Individuals/.test(x.textContent)); if (t) { t.click(); await W(400); } return w; };
+          let w = await indiv(); const linkBtn = [...w.querySelectorAll('.cs-card-add')].find(b => /Link a/.test(b.textContent)); const btnText = linkBtn && linkBtn.textContent;
+          linkBtn.click(); await W(200); const pick = [...document.querySelectorAll('.wkm-sg-opt')].find(x => x.textContent.includes('Wren Test')); const sub = pick && pick.textContent; if (pick) pick.click();
+          await W(500); const after = app.metadataCache.getFileCache(c).frontmatter.species;
+          const listed = S.refsOf(sp, T.species.modules.find(x => x.ref === 'Individuals')).map(x => x.basename);
+          const hdr = T.character.links.find(l => l.key === 'species'); w = await sheet(c.path); const crumbs = [...w.querySelectorAll('.cs-crumbs')].map(x => x.textContent);
+          w = await indiv(); const card = [...w.querySelectorAll('.cs-card')].find(x => x.textContent.includes('Wren Test')); const x = card && card.querySelector('.cs-x'); if (x) x.click(); await W(500);
+          const unlinked = app.metadataCache.getFileCache(c).frontmatter.species;
+          document.querySelectorAll('.sg-sheet-test').forEach(e => e.remove()); await app.vault.delete(c); await app.vault.delete(sp);
+          return { btnText, sub, after, listed, placement: hdr.placement, crumbs, unlinked }; }""")
+        print('15zm. species links:', json.dumps(r, ensure_ascii=False))
+        assert r['btnText'] == '🔗 Link a character' and r['after'] == ['[[Humans|the humans]]', '[[Sylvari]]'] and r['listed'] == ['Wren Test'], r
+        assert r['placement'] == 'header' and any('Species' in x and 'Humans✕·Sylvari' in x for x in r['crumbs']) and r['unlinked'] == ['[[Humans|the humans]]'], r
+        # 15zn. opening a chapter from Storyguild skips the file explorer's auto-reveal (for a moment); other opens still reveal
+        r = await ev("""async () => { const calls = []; const v = { revealInFolder: (f) => calls.push('reveal ' + f), revealActiveFile: () => calls.push('active') };
+          const leaf = { view: v }; const real = app.workspace.getLeavesOfType; app.workspace.getLeavesOfType = (t) => t === 'file-explorer' ? [leaf] : real.call(app.workspace, t);
+          SGP.api.quietReveal(); v.revealInFolder('a'); v.revealActiveFile(); const during = calls.length;
+          await new Promise(r => setTimeout(r, 1600)); v.revealInFolder('b'); app.workspace.getLeavesOfType = real; return { during, after: calls }; }""")
+        print('15zn. quiet reveal:', json.dumps(r))
+        assert r == {'during': 0, 'after': ['reveal b']}, r
         # 16. language guide: Word and PDF from the conlang, and as an appendix in a published book
         r = await ev("""async (p) => { const c = app.vault.getAbstractFileByPath(p); const a = await SGP.api.exportGuide(c, 'pdf'); const b = await SGP.api.exportGuide(c, 'docx');
           const bk = SGP.data.manuscript.projects[0]; Object.assign(bk.compile, { langGuides: [p], format: 'md', manuscriptFormat: false });

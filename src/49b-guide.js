@@ -156,7 +156,7 @@ class ChapterGuideView extends ob.Component {
         const box = el('div', { class: 'qn-item cg-plan cg-nearch' });
         if (!c) { box.append(el('div', { class: 'cg-dir' }, dir), el('span', { class: 'cg-muted' }, dir.startsWith('◀') ? 'This is the first chapter.' : 'This is the last chapter.')); return box; }
         const open = el('a', { class: 'cg-chlink', href: '#', title: `Open ${c.title}` }, `${c.kind === 'chapter' ? `Chapter ${c.num}` : c.label}: ${c.title}`);
-        open.addEventListener('click', (e) => { e.preventDefault(); app().workspace.getLeaf(e.ctrlKey || e.metaKey).openFile(c.file); });
+        open.addEventListener('click', (e) => { e.preventDefault(); quietReveal(); app().workspace.getLeaf(e.ctrlKey || e.metaKey).openFile(c.file); });
         box.append(el('div', { class: 'cg-dir' }, dir), el('div', { class: 'cg-card-h' }, el('b', {}, open)));
         const { n: nv, cards: cs } = HOST.plot ? cgCards(p, c.file) : { n: null, cards: [] };
         if (!nv) box.append(el('span', { class: 'cg-muted' }, 'Not linked to Plot Weaver.'));

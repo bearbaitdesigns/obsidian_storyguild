@@ -6,7 +6,18 @@ const btn = (label, onclick, cls = '', title = '') => el('button', { class: cls,
 const pill = (text, cls = '', style) => el('span', { class: 'ds-pill ' + cls, style }, text);
 const hint = (t) => el('div', { class: 'ds-hint' }, t);
 function card(title, ...kids) { return el('div', { class: 'ds-card' }, title ? el('div', { class: 'ds-card-h' }, typeof title === 'string' ? el('h3', {}, title) : title) : null, ...kids); }
-const openFile = (f, newLeaf = true) => app().workspace.getLeaf(newLeaf ? 'tab' : false).openFile(f);
+/* Opening a chapter from Storyguild doesn't make the file explorer expand to it (Obsidian's "Auto-reveal current
+   file"): for a moment after the click, the explorer's reveal step is skipped. Opening notes anywhere else is unchanged. */
+let _noRevealUntil = 0;
+function quietReveal() {
+  _noRevealUntil = Date.now() + 1500;
+  for (const l of app().workspace.getLeavesOfType('file-explorer')) {
+    const v = l.view; if (!v || v.__sgQuiet) continue;
+    for (const k of ['revealInFolder', 'revealActiveFile']) { const f0 = v[k]; if (typeof f0 !== 'function') continue; v[k] = function (...a) { if (Date.now() < _noRevealUntil) return; return f0.apply(this, a); }; }
+    v.__sgQuiet = true;
+  }
+}
+const openFile = (f, newLeaf = true) => { quietReveal(); return app().workspace.getLeaf(newLeaf ? 'tab' : false).openFile(f); };
 const resourceUrl = (path) => { const f = path && app().vault.getAbstractFileByPath(normalizePath(path)); return f instanceof TFile ? app().vault.getResourcePath(f) : ''; };
 
 class DraftsmithView extends ItemView {

@@ -61,7 +61,7 @@ class SbOutline extends ob.Component {
         el('span', { class: 'sbo-num' }, c.kind === 'chapter' ? String(c.num) : KIND_SHORT[c.kind] || ''),
         el('span', { class: 'sbo-title' }, c.title),
         el('span', { class: 'sbo-dot', style: { background: def ? def.color : 'transparent' } }));
-      row.addEventListener('click', (e) => { e.preventDefault(); app().workspace.getLeaf(e.ctrlKey || e.metaKey).openFile(c.file); });
+      row.addEventListener('click', (e) => { e.preventDefault(); quietReveal(); app().workspace.getLeaf(e.ctrlKey || e.metaKey).openFile(c.file); });
       list.append(row);
     }
     put(root, list); this.mark(); root.scrollTop = keep;

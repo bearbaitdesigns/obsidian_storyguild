@@ -299,6 +299,24 @@ wk = patch(wk, 'wk:pic-upload', `const path = await app().fileManager.getAvailab
   `const path = (HOST.pictureUploadPath && (await HOST.pictureUploadPath(src, f.name))) || (await app().fileManager.getAvailablePathForAttachment(f.name.replace(/\\s+/g, '-'), src ? src.path : ''));`);
 // To-do: no drag handles (items keep their order; the grip column is gone)
 wk = patch(wk, 'wk:todo-nodrag', `draggable: own ? 'true' : 'false' }, h('span', { class: 'td-grip', title: own ? 'Drag to reorder' : '' }, own ? '⋮⋮' : ''), cb,`, `draggable: 'false' }, cb,`);
+// Species (and demon species) pages: link existing characters from the Individuals tab, and unlink them (✕)
+wk = patch(wk, 'wk:refs-unlink', `return miniCard(c, { round: true, sub: [fm.binding || fm.role, S.links(c, 'location').map((l) => display(l.name))[0]].filter(Boolean).join(' · ') }); }));`,
+  `return miniCard(c, { round: true, sub: [fm.binding || fm.role, S.links(c, 'location').map((l) => display(l.name))[0]].filter(Boolean).join(' · '),
+    onX: () => S.write(c, (x) => { x[m.via] = arr(x[m.via]).filter((v) => { const r = S.resolve(linkName(v), c.path); return !(r && r.path === f.path); }); if (!arr(x[m.via]).length) delete x[m.via]; }) }); }));`);
+wk = patch(wk, 'wk:refs-link', `return h('div', {}, h('div', { class: 'cs-hint cs-mb' }, \`\${ft.plural} whose “\${m.via}” links here. Add or remove the link on their sheet.\`), g);`,
+  `const have = new Set(list.map((c) => c.path));
+  const cands = [].concat(m.from).flatMap((t) => S.notesOf(t)).filter((c) => !have.has(c.path) && c.path !== f.path);
+  ap(g, h('button', { class: 'cs-card cs-card-add', onclick: () => mSuggest({ title: \`Link to \${f.basename}\`, placeholder: \`Find a \${noun}…\`, emptyText: \`Every \${noun} is already linked\`,
+    items: cands.sort((a, b) => a.basename.localeCompare(b.basename)).map((c) => { const cur = S.links(c, m.via).map((l) => display(l.name)); return { label: c.basename, sub: cur.length ? \`now: \${cur.join(', ')}\` : '', icon: T()[S.typeIdOf(c)] ? T()[S.typeIdOf(c)].icon : '👤', value: c }; }),
+    onPick: (c) => S.write(c, (x) => { const v = arr(x[m.via]); if (!v.some((y) => { const r = S.resolve(linkName(y), c.path); return r && r.path === f.path; })) x[m.via] = [...v, S.link(f, c.path)]; }) }) }, \`🔗 Link a \${noun}\`));
+  return h('div', {}, h('div', { class: 'cs-hint cs-mb' }, \`\${ft.plural} whose “\${m.via}” is \${f.basename}. Link one here (or from their sheet); ✕ unlinks.\`), g);`);
+wk = patch(wk, 'wk:header-sep', `    linkChips(row, f, lf, comp, '›');`, `    linkChips(row, f, lf, comp, lf.chain ? '›' : '·');`);
+// Characters (and demons) show their species in the profile header, next to Location (once for saved layouts)
+wk = patch(wk, 'wk:species-header-default', `L('species', 'Species', 'tile', ['species', 'demon'])`, `L('species', 'Species', 'header', ['species', 'demon'], { icon: '🧬' })`);
+wk = patch(wk, 'wk:species-header-saved', `  s.types = types;
+  return s;`, `  if (!s.speciesInHeader) { for (const [id, icon] of [['character', '🧬'], ['fiend', '😈']]) { const t = types[id]; const l = t && Array.isArray(t.links) && t.links.find((x) => x && x.key === 'species'); if (l) { l.placement = 'header'; if (!l.icon) l.icon = icon; } } s.speciesInHeader = true; }
+  s.types = types;
+  return s;`);
 // Expose a few helpers to the host.
 wk += `
 WorldkeeperPlugin.storyguild = { T: () => T(), WW, conlangs: () => S.files().filter(isConlang), readTab: (f, h) => readTab(f, h), writeTab: (f, h, t) => writeTab(f, h, t), readTodos, writeTodos, pwLoad, mergeSettings, DEFAULT_SETTINGS, MS_STANDARD, S, wayfinder: { M, loadMapImage, exportCanvas, mapFolder }, wordwright: { WW, isConlang, translate: wwTranslate, translateAndSave: wwTranslateAndSave, guide: wwGuide, sections: WW_SECTIONS, glyphImages: glImagesFor, sets: GLS, setsFor: (n) => GLS.setsFor(n), encode: async (gf, t) => { if (await glEnsureCodes(gf, t)) await GLF.refresh(); return glEncode(glSetOf(gf), t); }, glyphName: glName, symbolsOf: (gf) => glSpec(gf).symbols, codeOf: (gf, key) => glEnsureCodes(gf).then(() => glCp(glSpec(gf), key)), newGlyphSet: () => newGlyphFlow(), fonts: GLF, blockImage: glBlockImage, pictures: (gf) => arr(S.fm(gf).pictures), traceFile: glTraceFile, splitSheet: glSplitSheet, uploadMany: glUploadMany, uploadSheet: glUploadSheet, autoPicture: (gf, t) => glAutoPicture(glSetOf(gf), t), fontBytes: (gf) => glFontBytes(glSetOf(gf), 'Test Glyphs'), signList: (gf) => { const set = glSetOf(gf); return set.inv.flatMap((g) => g.signs).filter((x) => !x.key.startsWith('m:')).map((x) => ({ key: x.key, label: x.label.split('  ')[0], meaning: x.meaning || (x.label.split('  ')[1] || ''), el: (px) => glSignSvg(set, x.key, px) })); } } };
